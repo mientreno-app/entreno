@@ -1,4 +1,4 @@
-const empty=()=>({version:1,workouts:[],runs:[],nights:[],profile:{},tests:{},settings:{weeks:5}})
+const empty=()=>({version:1,protectedHevy:[],workouts:[],runs:[],nights:[],profile:{},tests:{},settings:{weeks:5}})
 const number=Number.isFinite
 const between=(a,b)=>n=>number(n)&&n>=a&&n<=b
 const optional=f=>v=>v===null||f(v)
@@ -20,27 +20,33 @@ const level=n=>count(n)&&n<=4
 const marks={push:count,pull:count,dip:count,leg:count,planche:count,front:count,muscle:count,
   km:between(0,30),plancheLevel:level,frontLevel:level,muscleLevel:level}
 const complete=shape({date,...marks}), partial=shape(marks,true)
-const valid=shape({version:v=>v===1,...Object.fromEntries(Object.entries(schemas).map(([k,f])=>[k,array(f)])),
+const valid=shape({version:v=>v===1,
+  protectedHevy:v=>array(id=>string(id)&&/^hevy--?\d+$/.test(id))(v)&&new Set(v).size===v.length,
+  ...Object.fromEntries(Object.entries(schemas).map(([k,f])=>[k,array(f)])),
   profile:shape({age:between(12,100),height:between(120,230),weight:between(30,250)},true),
   tests:v=>partial(v)||complete(v),
   settings:shape({weeks:n=>Number.isInteger(n)&&between(4,6)(n)})})
 const key=(k,r)=>k==='nights'?r.date:r.id
 function check(data){
+  if(data && typeof data==='object' && !Object.hasOwn(data,'protectedHevy')) data={...data,protectedHevy:[]}
   if(!valid(data) || Object.keys(schemas).some(k=>new Set(data[k].map(r=>key(k,r))).size!==data[k].length))
     throw Error('Datos no válidos. Comprueba el formato, los valores y la versión de la copia.')
   return data
 }
 export function merge(current,patch){
   const next={...current,...patch}
+  const locked=new Set(current.protectedHevy)
   for(const k of Object.keys(schemas)){
     if(!Object.hasOwn(patch,k)) continue
-    const map=new Map([...current[k],...patch[k]].map(r=>[key(k,r),r]))
+    const incoming=k==='workouts'?patch[k].filter(w=>!locked.has(w.id)):patch[k]
+    const map=new Map([...current[k],...incoming].map(r=>[key(k,r),r]))
     next[k]=[...map.values()].sort((a,b)=>a.date.localeCompare(b.date))
   }
   return check(next)
 }
 export function backup(data){
-  return JSON.stringify(check(Object.fromEntries(Object.keys(empty()).map(k=>[k,data[k]]))),null,2)
+  const fields=Object.keys(empty()).filter(k=>Object.hasOwn(data,k))
+  return JSON.stringify(check(Object.fromEntries(fields.map(k=>[k,data[k]]))),null,2)
 }
 export function restore(text){
   return merge(empty(),check(JSON.parse(text)))
@@ -72,5 +78,15 @@ export async function openStore(factory=globalThis.indexedDB){
       tx.onabort=()=>reject(tx.error)
     })
   }
-  return {read:()=>transact(),save:patch=>transact(d=>merge(d,patch)),replace:text=>transact(()=>restore(text))}
+  function changeWorkout(id,replacement=null){
+    return transact(data=>{
+      if(!data.workouts.some(w=>w.id===id)||replacement&&replacement.id!==id)
+        throw Error('No se encuentra el entreno.')
+      const workouts=data.workouts.flatMap(w=>w.id!==id?[w]:replacement?[replacement]:[])
+      const protectedHevy=new Set(data.protectedHevy)
+      if(id.startsWith('hevy-')) protectedHevy.add(id)
+      return check({...data,workouts,protectedHevy:[...protectedHevy]})
+    })
+  }
+  return {changeWorkout,read:()=>transact(),save:patch=>transact(d=>merge(d,patch)),replace:text=>transact(()=>restore(text))}
 }

@@ -2,26 +2,29 @@ import {library,skills,identify,initial} from './plan.js'
 import {day,classify} from './sleep.js'
 // Conserva las importaciones completas en la copia, pero da prioridad al registro local.
 export function sessions(data){
+  const exerciseKey=(w,e)=>w.date+':'+(identify(e.name)?.id??'libre:'+e.name.trim().toLowerCase())
   const local=new Set()
   for(const w of data.workouts) if(w.id.startsWith('app-')){
-    for(const e of w.exercises) local.add(w.date+identify(e.name)?.id)
+    for(const e of w.exercises) local.add(exerciseKey(w,e))
   }
   return data.workouts.flatMap(w=>{
     if(!w.id.startsWith('hevy-')) return [w]
-    const exercises=w.exercises.filter(e=>!local.has(w.date+identify(e.name)?.id))
+    const exercises=w.exercises.filter(e=>!local.has(exerciseKey(w,e)))
     return exercises.length?[{...w,exercises}]:[]
   })
 }
-export function history(data,id,today=day()){
+export function history(data,id,today=day(),name){
   const out=[]
   for(const w of sessions(data)){
     if(w.date>today) continue
     for(const e of w.exercises){
       const match=identify(e.name)
-      if(match?.id!==id) continue
+      if(id ? match?.id!==id : !name||e.name!==name) continue
       const sets=e.sets.filter(s=>!['warmup','warm_up'].includes(s.type.toLowerCase()))
-      const values=sets.map(s=>skills[id]?.unit==='s'?s.seconds:s.reps).filter(Number.isFinite)
-      if(values.length) out.push({date:w.date,level:match.level,values,min:Math.min(...values),best:Math.max(...values)})
+      const unit=skills[id]?.unit==='s'?'seconds':'reps'
+      const measured=sets.filter(s=>Number.isFinite(s[unit]))
+      const values=measured.map(s=>s[unit]),weights=measured.map(s=>s.kg)
+      if(values.length) out.push({date:w.date,level:match?.level,values,weights,min:Math.min(...values),best:Math.max(...values)})
     }
   }
   return out
@@ -49,7 +52,12 @@ export function recommend(data,id,sets,now=new Date(),rest=recovery(data,now)){
   }else if(last){
     const same=entries.slice(-3).filter(x=>x.level===level&&x.date>=day(now,-28))
     const needed=skills[id]?3:sets
-    if(last.values.length>=needed && last.min>=hi){
+    const previous=entries.slice(0,-1).findLast(x=>x.level===level)
+    const lighter=last.weights.some((kg,i)=>(kg??0)<(previous?.weights[i]??0))
+    if(last.values.length>=needed && last.min>=hi && lighter){
+      target=hi
+      reason='Has usado menos peso. Repite las series con el peso anterior antes de subir de nivel.'
+    }else if(last.values.length>=needed && last.min>=hi){
       if(level<variants.length-1){
         level++
         reason='Has completado el máximo en todas las series. Prueba el siguiente nivel.'

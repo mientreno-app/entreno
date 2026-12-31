@@ -1,6 +1,6 @@
 import {day} from './sleep.js'
 import {library,skills} from './plan.js'
-import {history} from './progression.js'
+import {history,recommend,recovery} from './progression.js'
 import {how} from './guide.js'
 
 export const levelNames={
@@ -8,21 +8,34 @@ export const levelNames={
   front:['Rodillas al pecho','Rodillas separadas del pecho','Una pierna estirada','Piernas abiertas','Piernas juntas y estiradas'],
   muscle:skills.muscle.steps
 }
-export const displayName=({id,level})=>skills[id]?skills[id].name+' · '+levelNames[id][level]:library[id].variants[level][0]
+export const displayName=({id,level,name})=>!id?name:skills[id]?skills[id].name+' · '+levelNames[id][level]:library[id].variants[level][0]
 const timed=id=>skills[id]?.unit==='s'
 const measures=['planche','dip','push','front','muscle','pull','leg','km']
 const titles={dip:'Fondos',push:'Flexiones',pull:'Dominadas',leg:'Sentadilla a una pierna',km:'Carrera de 30 minutos'}
 const key='entreno.enCurso'
 export function record(draft){
   const exercises=[]
-  for(const {id,level,rows} of draft.items){
-    const sets=rows.filter(row=>row.ok).map(({value},index)=>({
-      index,type:'normal',kg:null,km:null,rpe:null,
+  for(const {id,level,rows,name} of draft.items){
+    const sets=rows.filter(row=>row.ok).map(({value,kg=null},index)=>({
+      index,type:'normal',kg,km:null,rpe:null,
       reps:timed(id)?null:value,seconds:timed(id)?value:null
     }))
-    if(sets.length) exercises.push({name:library[id].variants[level][0],sets})
+    if(sets.length) exercises.push({name:id?library[id].variants[level][0]:name,sets})
   }
   return {id:draft.id,date:draft.date,title:draft.title,exercises}
+}
+export function weightInput(add,parent,value){
+  const input=add(parent,'input')
+  input.type='number'
+  input.min=0
+  input.max=500
+  input.step='any'
+  input.inputMode='decimal'
+  input.value=value??''
+  return input
+}
+function prepare(e){
+  return {...e,rows:Array.from({length:e.sets},()=>({value:e.target,ok:false}))}
 }
 export function workoutScreen({$,add,clear,safe,save,getData}){
   let draft,timer,saving=false
@@ -34,10 +47,11 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
     screen.hidden=false
     document.querySelector('.tabs').hidden=true
     document.querySelector('main').inert=true
-    for(const node of [finish,$('set-head'),$('add-set')]) node.hidden=testing
+    for(const node of [finish,$('set-head'),$('add-set'),$('exercise-actions')]) node.hidden=testing
     $('workout-step').textContent=(index+1)+' de '+length
     $('workout-progress').style.width=(index+1)*100/length+'%'
-    $('workout-figure').setAttribute('href','img/ejercicios.svg#'+id)
+    $('workout-figure').parentElement.toggleAttribute('hidden',!id)
+    if(id) $('workout-figure').setAttribute('href','img/ejercicios.svg#'+id)
     $('workout-name').textContent=name
     $('workout-goal').textContent=goal
     $('workout-how').textContent=guide
@@ -127,11 +141,63 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
   }
   document.addEventListener('visibilitychange',tick)
   $('rest-skip').onclick=stop
+  function pick(swap){
+    const picker=$('picker'),list=clear('picker-list'),form=$('picker-custom')
+    const trigger=$(swap?'swap-exercise':'add-exercise')
+    function cancel(){
+      picker.hidden=true
+      screen.inert=false
+      trigger.focus()
+    }
+    function choose(e){
+      const {items,index}=draft
+      const replace=swap&&!items[index].rows.some(row=>row.ok)
+      draft.index=replace?index:index+1
+      items.splice(draft.index,replace?1:0,prepare(e))
+      stop()
+      cancel()
+      exercise()
+    }
+    const now=new Date(),data=getData(),rest=recovery(data,now)
+    for(const id of Object.keys(library)){
+      const e={id,...recommend(data,id,3,now,rest)}
+      const button=add(add(list,'li'),'button')
+      const ns='http://www.w3.org/2000/svg'
+      const svg=document.createElementNS(ns,'svg'),use=document.createElementNS(ns,'use')
+      svg.setAttribute('aria-hidden','true')
+      use.setAttribute('href','img/ejercicios.svg#'+id)
+      svg.append(use)
+      button.append(svg)
+      add(button,'span',displayName(e))
+      button.onclick=()=>choose(e)
+    }
+    form.reset()
+    const field=form.elements.namedItem('name')
+    field.oninput=()=>field.setCustomValidity('')
+    field.setCustomValidity('')
+    form.onsubmit=event=>{
+      event.preventDefault()
+      const name=field.value.trim()
+      if(!name){
+        field.setCustomValidity('Escribe el nombre del ejercicio.')
+        return field.reportValidity()
+      }
+      choose({name,sets:3,target:null,reason:''})
+    }
+    $('picker-close').onclick=cancel
+    picker.onkeydown=event=>{if(event.key==='Escape') cancel()}
+    screen.inert=true
+    picker.hidden=false
+    picker.querySelector('.screen-body').scrollTop=0
+    $('picker-close').focus()
+  }
+  $('swap-exercise').onclick=()=>pick(true)
+  $('add-exercise').onclick=()=>pick(false)
   function exercise(){
     const {index,items}=draft,e=items[index],{id,level,target,rows}=e
     const single=['leg','split'].includes(id)||id==='hinge'&&level===1||id==='curl'&&level===2
-    const goal=e.sets+' series de '+target+(timed(id)?' segundos':' repeticiones')+(single?' por pierna':'')
-    const entries=history(getData(),id)
+    const goal=!id?'3 series de repeticiones':e.sets+' series de '+target+(timed(id)?' segundos':' repeticiones')+(single?' por pierna':'')
+    const entries=history(getData(),id,day(),e.name)
     const last=entries.findLast(x=>x.level===level)
     const reason=entries.length||e.reason.includes('menos series')?e.reason:''
     show(false,index,items.length,id,displayName(e),goal,[how[id],reason].join(' ').trim())
@@ -139,7 +205,15 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
     function row(state,i){
       const line=add($('set-rows'),'div',undefined,'set-row')
       add(line,'span',i+1)
-      add(line,'span',last?.values[i]??'—')
+      const kg=last?.weights[i]
+      add(line,'span',last?.values[i]==null?'—':last.values[i]+(kg==null?'':' x '+String(kg).replace('.',',')+' kg'))
+      if(!Object.hasOwn(state,'kg')) state.kg=kg??null
+      const weight=weightInput(add,line,state.kg)
+      weight.setAttribute('aria-label','Kg de la serie '+(i+1))
+      weight.oninput=()=>{
+        state.kg=weight.value===''?null:weight.valueAsNumber
+        persist()
+      }
       const input=add(line,'input')
       input.type='number'
       input.min=1
@@ -153,7 +227,7 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
       function update(){
         line.classList.toggle('ok',state.ok)
         button.setAttribute('aria-pressed',String(state.ok))
-        input.readOnly=state.ok
+        weight.readOnly=input.readOnly=state.ok
       }
       update()
       input.oninput=()=>{
@@ -161,12 +235,13 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
         persist()
       }
       button.onclick=()=>{
-        if(!state.ok&&!input.reportValidity()) return
+        if(!state.ok&&(!weight.reportValidity()||!input.reportValidity())) return
+        state.kg=weight.value===''?null:weight.valueAsNumber
         state.value=input.valueAsNumber
         state.ok=!state.ok
         update()
         if(state.ok){
-          draft.until=Date.now()+library[id].rest*1000
+          draft.until=Date.now()+(library[id]?.rest??90)*1000
           persist()
           countdown()
         }else stop()
@@ -206,7 +281,7 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
   }
   function start(title,plan){
     draft={date:day(),id:'app-'+crypto.randomUUID(),title,index:0,until:0,
-      items:plan.map(e=>({...e,rows:Array.from({length:e.sets},()=>({value:e.target,ok:false}))}))}
+      items:plan.map(prepare)}
     persist()
     open()
   }

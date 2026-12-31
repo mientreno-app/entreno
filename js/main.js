@@ -4,7 +4,7 @@ import {parseHevy} from './import-hevy.js'
 import {parseShortcut} from './import-shortcut.js'
 import * as ad from './athletedata.js'
 import {library,skills,week} from './plan.js'
-import {workoutScreen,displayName,levelNames} from './workout.js'
+import {weightInput,workoutScreen,displayName,levelNames} from './workout.js'
 import {sessions,recommend,history,volume,longRun,summary,recovery} from './progression.js'
 
 const $=id=>document.getElementById(id)
@@ -129,7 +129,94 @@ function today(now){
     add(add(li,'div',displayName(e)),'span',e.sets+' series de '+e.target+(skills[e.id]?.unit==='s'?' segundos':''))
   }
 }
+function workoutLabel(w){
+  return (w.title||'Entreno')+' · '+new Date(w.date+'T12:00:00').toLocaleDateString('es-ES',{dateStyle:'long'})
+}
+function renderHistory(){
+  const list=clear('history')
+  if(!data.workouts.length) add(list,'li','Aún no has guardado ningún entreno.','muted')
+  for(const w of data.workouts.slice(-20).reverse()){
+    const li=add(list,'li',undefined,'history-row')
+    const count=w.exercises.reduce((n,e)=>n+e.sets.length,0)
+    add(add(li,'div',workoutLabel(w)),'span',count+(count===1?' serie':' series'))
+    const button=add(li,'button','Corregir','soft')
+    button.onclick=()=>editWorkout(w,button)
+  }
+}
+function editWorkout(w,trigger){
+  const editor=$('editor'),list=clear('editor-list')
+  const background=[document.querySelector('main'),document.querySelector('.tabs')]
+  const position=[...$('history').children].indexOf(trigger.parentElement)
+  function close(){
+    editor.hidden=true
+    for(const node of background) node.inert=false
+    const buttons=$('history').querySelectorAll('button')
+    const target=buttons[position]??buttons[buttons.length-1]??tabs.find(t=>t.dataset.view==='progreso')
+    target.focus()
+  }
+  $('editor-date').textContent=workoutLabel(w)
+  const groups=w.exercises.map(e=>{
+    const box=add(list,'div',undefined,'edit-exercise')
+    add(box,'h3',e.name)
+    const rows=e.sets.map((set,i)=>{
+      const row=add(box,'div',undefined,'edit-set')
+      add(row,'span',i+1)
+      const weight=weightInput(add,add(row,'label','Kg'),set.kg)
+      const timed=set.seconds!=null&&!set.reps
+      const unit=timed?'seconds':'reps'
+      const input=add(add(row,'label',timed?'Segs':'Reps'),'input')
+      input.type='number'
+      input.min=0
+      input.step=timed?'any':'1'
+      if(timed) input.max=86400
+      input.inputMode=timed?'decimal':'numeric'
+      input.required=set[unit]!=null
+      input.value=set[unit]??''
+      const remove=add(row,'button','✕')
+      remove.setAttribute('aria-label','Quitar la serie '+(i+1)+' de '+e.name)
+      remove.onclick=()=>{
+        row.remove()
+        const remaining=box.querySelectorAll('.edit-set')
+        remaining.forEach((line,j)=>{
+          line.firstChild.textContent=j+1
+          line.querySelector('button').setAttribute('aria-label','Quitar la serie '+(j+1)+' de '+e.name)
+        })
+        if(!remaining.length) box.remove()
+        const target=remaining[0]?.querySelector('button')??$('editor-save')
+        target.focus()
+      }
+      return ()=>row.parentElement?[{...set,kg:weight.value===''?null:weight.valueAsNumber,
+        [unit]:input.value===''?null:input.valueAsNumber}]:[]
+    })
+    return ()=>({name:e.name,sets:rows.flatMap(read=>read())})
+  })
+  async function commit(replacement){
+    if(!replacement&&!confirm('¿Quieres borrar este entreno?')) return
+    editor.inert=true
+    try{
+      data=await store.changeWorkout(w.id,replacement)
+      render()
+      close()
+      notice(replacement?'Entreno corregido.':'Entreno borrado.')
+    }catch(error){
+      $('editor-date').textContent='No se ha podido guardar. '+error.message
+    }finally{editor.inert=false}
+  }
+  $('editor-save').onclick=()=>{
+    for(const input of list.querySelectorAll('input')) if(!input.reportValidity()) return
+    const exercises=groups.map(read=>read()).filter(e=>e.sets.length)
+    return commit(exercises.length?{...w,exercises}:null)
+  }
+  $('editor-delete').onclick=()=>commit(null)
+  $('editor-close').onclick=close
+  editor.onkeydown=event=>{if(event.key==='Escape') close()}
+  for(const node of background) node.inert=true
+  editor.hidden=false
+  editor.querySelector('.screen-body').scrollTop=0
+  $('editor-close').focus()
+}
 function progress(now){
+  renderHistory()
   const ladders=clear('ladders'),records=[],rest=recovery(data,now)
   for(const [id,s] of Object.entries(skills)){
     const div=add(ladders,'div',undefined,'ladder')
@@ -228,6 +315,36 @@ $('copy-summary').onclick=safe(async()=>{
   try{await navigator.clipboard.writeText(summary(data));notice('Resumen copiado.')}
   catch{prompt('Copia el resumen del bloque.',summary(data))}
 })
+const pasteForm=$('paste-form')
+function manualPaste(message){
+  pasteForm.hidden=false
+  notice(message,true)
+  pasteForm.elements.text.focus()
+}
+async function importShortcut(text){
+  const patch=parseShortcut(text)
+  const nights=patch.nights.length,runs=new Set(patch.runs.map(r=>r.id)).size
+  await save(patch,'Datos importados. '+nights+(nights===1?' noche y ':' noches y ')+runs+(runs===1?' carrera.':' carreras.'))
+  pasteForm.reset()
+  pasteForm.hidden=true
+}
+async function paste(text){
+  try{await importShortcut(text)}
+  catch(error){
+    manualPaste(error instanceof SyntaxError?'El texto no es válido. Pega el resultado completo del Atajo.':
+      'No se han guardado los datos. Revisa el texto del Atajo. '+error.message)
+  }
+}
+$('paste-shortcut').onclick=async()=>{
+  let text
+  try{text=await navigator.clipboard.readText()}
+  catch{return manualPaste('No he podido leer el portapapeles. Pega el texto del Atajo en el cuadro.')}
+  await paste(text)
+}
+pasteForm.onsubmit=event=>{
+  event.preventDefault()
+  return paste(pasteForm.elements.text.value)
+}
 for(const type of ['backup','hevy','shortcut']){
   const input=$(type+'-file')
   input.onchange=safe(async()=>{
@@ -235,7 +352,8 @@ for(const type of ['backup','hevy','shortcut']){
     input.value=''
     if(!file) return
     const text=await file.text()
-    if(type!=='backup') return save(type==='hevy'?parseHevy(text):parseShortcut(text),'Importación completada.')
+    if(type==='shortcut') return importShortcut(text)
+    if(type==='hevy') return save(parseHevy(text),'Importación completada.')
     restore(text)
     if(!confirm('¿Quieres sustituir todos los datos locales por esta copia?')) return
     data=await store.replace(text)

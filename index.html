@@ -57,6 +57,7 @@
       </div>
       <div class="card"><h2>Tus 3 retos</h2><div id="ladders"></div></div>
       <div class="card"><h2>Qué toca mejorar</h2><div id="review"></div></div>
+      <div class="card"><h2>Tus entrenos</h2><ul id="history" class="list"></ul></div>
       <details class="card"><summary>Mejores marcas</summary><div id="records"></div></details>
       <details class="card"><summary>Músculos trabajados (7 días)</summary><div id="volume"></div></details>
       <details class="card"><summary>Carreras</summary><div id="runs"></div></details>
@@ -69,12 +70,22 @@
       <header class="head"><h1>Ajustes</h1><p class="muted">Tus datos y conexiones.</p></header>
 
       <div class="card">
-        <h2>Conexión automática</h2>
+        <h2>Sueño y carreras</h2>
+        <p class="muted">Ejecuta tu Atajo en el iPhone y después pulsa aquí.</p>
+        <button type="button" id="paste-shortcut" class="primary wide">Pegar datos del iPhone</button>
+        <form id="paste-form" hidden>
+          <label>Si no se pega solo, mantén pulsado el cuadro y elige Pegar <textarea name="text" rows="4" required></textarea></label>
+          <button type="submit" class="soft wide">Guardar estos datos</button>
+        </form>
+      </div>
+
+      <details class="card">
+        <summary>AthleteData (de pago)</summary>
         <p id="ad-status" class="muted">Sin conectar.</p>
         <button type="button" id="ad-connect" class="primary wide">Conectar AthleteData</button>
         <button type="button" id="ad-sync" class="primary wide" disabled>Traer mis datos</button>
         <button type="button" id="ad-disconnect" class="link" disabled>Desconectar</button>
-      </div>
+      </details>
 
       <details class="card" id="run-box">
         <summary>Apuntar una carrera</summary>
@@ -143,10 +154,14 @@
       <p id="workout-how" class="how"></p>
 
       <div id="set-head" class="set-row set-head">
-        <span>Serie</span><span>Última vez</span><span id="set-unit">Reps</span><span>Hecha</span>
+        <span>Serie</span><span>Última vez</span><span>Kg</span><span id="set-unit">Reps</span><span>Hecha</span>
       </div>
       <div id="set-rows"></div>
       <button type="button" id="add-set" class="soft wide">+ Añadir serie</button>
+      <div id="exercise-actions" class="pair">
+        <button type="button" id="swap-exercise" class="link accent">Cambiar ejercicio</button>
+        <button type="button" id="add-exercise" class="link accent">Añadir ejercicio</button>
+      </div>
     </div>
 
     <footer class="screen-foot">
@@ -159,6 +174,36 @@
         <button type="button" id="next-exercise" class="primary">Siguiente</button>
       </div>
     </footer>
+  </section>
+
+  <!-- ELEGIR EJERCICIO -->
+  <section id="picker" class="screen top-screen" hidden role="dialog" aria-modal="true" aria-labelledby="picker-title">
+    <header class="screen-top">
+      <button type="button" id="picker-close" class="link">Cancelar</button>
+      <strong id="picker-title">Elige un ejercicio</strong>
+      <span class="spacer"></span>
+    </header>
+    <div class="screen-body left">
+      <ul id="picker-list" class="list pick"></ul>
+      <form id="picker-custom">
+        <label>¿No está en la lista? Escribe su nombre <input type="text" name="name" maxlength="60" required></label>
+        <button type="submit" class="soft wide">Usar este</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- CORREGIR UN ENTRENO GUARDADO -->
+  <section id="editor" class="screen" hidden aria-labelledby="editor-title">
+    <header class="screen-top">
+      <button type="button" id="editor-close" class="link">Cancelar</button>
+      <strong id="editor-title">Corregir entreno</strong>
+      <button type="button" id="editor-save" class="link accent">Guardar</button>
+    </header>
+    <div class="screen-body left">
+      <p id="editor-date" class="muted"></p>
+      <div id="editor-list"></div>
+      <button type="button" id="editor-delete" class="link danger wide">Borrar este entreno</button>
+    </div>
   </section>
 
   <nav class="tabs" aria-label="Secciones">
