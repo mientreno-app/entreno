@@ -18,7 +18,7 @@ const schemas={
 }
 const level=n=>count(n)&&n<=4
 const marks={push:count,pull:count,dip:count,leg:count,planche:count,front:count,muscle:count,
-  km:between(0.01,30),plancheLevel:level,frontLevel:level,muscleLevel:level}
+  km:between(0,30),plancheLevel:level,frontLevel:level,muscleLevel:level}
 const complete=shape({date,...marks}), partial=shape(marks,true)
 const valid=shape({version:v=>v===1,...Object.fromEntries(Object.entries(schemas).map(([k,f])=>[k,array(f)])),
   profile:shape({age:between(12,100),height:between(120,230),weight:between(30,250)},true),

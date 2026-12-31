@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://mcp.athletedata.health https://www.athletedata.health; object-src 'none'; base-uri 'none'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#14263f">
+  <meta name="theme-color" content="#ffffff">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Entreno">
   <title>Entreno</title>
@@ -13,106 +13,158 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="top">
-    <h1 id="title">Hoy</h1>
-    <p id="subtitle"></p>
-  </header>
-
+  <p id="file-warning" class="card">Si lees esto, la app no ha arrancado. Ábrela desde su dirección web, no desde el archivo.</p>
   <p id="notice" class="notice" role="status" hidden></p>
 
   <main>
-    <p id="file-warning" class="card">Si lees esto, la app no ha arrancado. Ábrela desde su dirección web, no desde el archivo.</p>
+    <!-- HOY -->
     <section id="view-hoy" class="view">
-      <div id="sleep-card" class="card sleep"></div>
-      <div id="test-banner" class="card" hidden></div>
-      <div id="today"></div>
+      <header class="head">
+        <p id="subtitle" class="muted"></p>
+        <h1>Hoy</h1>
+      </header>
+
+      <ol id="week-strip" class="week" aria-label="Tu semana"></ol>
+
+      <article id="today-card" class="card today">
+        <p id="today-kicker" class="kicker"></p>
+        <h2 id="today-title"></h2>
+        <p id="today-info" class="muted"></p>
+        <ul id="today-list" class="list"></ul>
+        <button type="button" id="start-workout" class="primary big">Empezar entreno</button>
+      </article>
+
+      <article id="run-card" class="card row-card" hidden>
+        <svg class="ico" aria-hidden="true"><use href="img/ejercicios.svg#run"></use></svg>
+        <div><h3>Correr</h3><p id="run-text" class="muted"></p></div>
+        <button type="button" id="log-run" class="soft">Apuntar</button>
+      </article>
+
+      <article id="sleep-card" class="card row-card sleep">
+        <span class="dot" aria-hidden="true"></span>
+        <div><h3 id="sleep-title">Sueño</h3><p id="sleep-text" class="muted"></p></div>
+        <button type="button" id="log-sleep" class="soft">Apuntar</button>
+      </article>
     </section>
 
+    <!-- PROGRESO -->
     <section id="view-progreso" class="view" hidden>
-      <div class="card"><h2>Habilidades</h2><div id="ladders"></div></div>
-      <div class="card"><h2>Marcas</h2><div id="records"></div></div>
-      <div class="card"><h2>Series por músculo, últimos 7 días</h2><div id="volume"></div></div>
-      <div class="card"><h2>Carrera</h2><div id="runs"></div></div>
-      <div class="card"><h2>Sueño</h2><div id="nights"></div></div>
-    </section>
-
-    <section id="view-revision" class="view" hidden>
-      <div class="card"><h2>Esta semana</h2><div id="review"></div></div>
-      <div class="card">
-        <h2>Resumen del bloque</h2>
-        <p class="muted">Cópialo y pégamelo cada 4-6 semanas para rediseñar la rutina.</p>
-        <button type="button" id="copy-summary">Copiar resumen</button>
+      <header class="head"><h1>Progreso</h1><p class="muted">Cómo vas esta semana.</p></header>
+      <div class="stats">
+        <div class="stat"><strong id="stat-workouts">0</strong><span>entrenos</span></div>
+        <div class="stat"><strong id="stat-km">0</strong><span>km corridos</span></div>
+        <div class="stat"><strong id="stat-sleep">—</strong><span>horas de sueño</span></div>
       </div>
+      <div class="card"><h2>Tus 3 retos</h2><div id="ladders"></div></div>
+      <div class="card"><h2>Qué toca mejorar</h2><div id="review"></div></div>
+      <details class="card"><summary>Mejores marcas</summary><div id="records"></div></details>
+      <details class="card"><summary>Músculos trabajados (7 días)</summary><div id="volume"></div></details>
+      <details class="card"><summary>Carreras</summary><div id="runs"></div></details>
+      <details class="card"><summary>Noches</summary><div id="nights"></div></details>
+      <button type="button" id="copy-summary" class="soft wide">Copiar resumen para rediseñar la rutina</button>
     </section>
 
+    <!-- AJUSTES -->
     <section id="view-datos" class="view" hidden>
+      <header class="head"><h1>Ajustes</h1><p class="muted">Tus datos y conexiones.</p></header>
+
       <div class="card">
-        <h2>AthleteData</h2>
+        <h2>Conexión automática</h2>
         <p id="ad-status" class="muted">Sin conectar.</p>
-        <div class="row">
-          <button type="button" id="ad-connect">Conectar</button>
-          <button type="button" id="ad-sync" class="ghost" disabled>Sincronizar</button>
-          <button type="button" id="ad-disconnect" class="ghost" disabled>Desconectar</button>
-        </div>
-        <button type="button" id="ad-diagnose" class="link" >Descargar diagnóstico</button>
+        <button type="button" id="ad-connect" class="primary wide">Conectar AthleteData</button>
+        <button type="button" id="ad-sync" class="primary wide" disabled>Traer mis datos</button>
+        <button type="button" id="ad-disconnect" class="link" disabled>Desconectar</button>
+      </div>
+
+      <details class="card" id="run-box">
+        <summary>Apuntar una carrera</summary>
+        <form id="run-form">
+          <label>Fecha <input type="date" name="date" required></label>
+          <label>Distancia (km) <input type="number" name="km" step="0.01" min="0.1" inputmode="decimal" required></label>
+          <label>Tiempo (min) <input type="number" name="minutes" step="0.1" min="1" inputmode="decimal" required></label>
+          <label>Pulso medio (opcional) <input type="number" name="hr" min="40" max="230" inputmode="numeric"></label>
+          <button type="submit" class="primary wide">Guardar carrera</button>
+        </form>
+      </details>
+
+      <details class="card" id="sleep-box">
+        <summary>Apuntar el sueño</summary>
+        <form id="sleep-form">
+          <label>Día en que te levantaste <input type="date" name="date" required></label>
+          <label>Horas dormidas <input type="number" name="hours" step="0.1" min="0" max="24" inputmode="decimal" required></label>
+          <button type="submit" class="primary wide">Guardar noche</button>
+        </form>
+      </details>
+
+      <details class="card">
+        <summary>Tu cuerpo</summary>
+        <form id="profile-form">
+          <label>Edad <input type="number" name="age" min="12" max="100" inputmode="numeric"></label>
+          <label>Altura (cm) <input type="number" name="height" min="120" max="230" inputmode="numeric"></label>
+          <label>Peso (kg) <input type="number" name="weight" min="30" max="250" step="0.1" inputmode="decimal"></label>
+          <button type="submit" class="primary wide">Guardar</button>
+        </form>
+      </details>
+
+      <details class="card">
+        <summary>Importar archivos</summary>
+        <label>Entrenos de Hevy (CSV) <input type="file" id="hevy-file" accept=".csv,text/csv"></label>
+        <label>Sueño y carreras (archivo del Atajo) <input type="file" id="shortcut-file" accept=".json,.txt,application/json"></label>
+      </details>
+
+      <details class="card">
+        <summary>Copia de seguridad</summary>
+        <p class="muted">Guárdala en iCloud Drive. Si borras la app sin copia, pierdes el historial.</p>
+        <button type="button" id="backup-export" class="primary wide">Guardar copia</button>
+        <label>Recuperar una copia <input type="file" id="backup-file" accept=".json,application/json"></label>
+        <button type="button" id="repeat-test" class="link">Repetir la prueba de nivel</button>
+        <button type="button" id="ad-diagnose" class="link">Descargar diagnóstico</button>
         <div id="diagnostic-box" hidden>
           <textarea id="diagnostic-text" rows="6" readonly aria-label="Diagnóstico"></textarea>
-          <button type="button" id="diagnostic-copy" class="ghost">Copiar diagnóstico</button>
+          <button type="button" id="diagnostic-copy" class="soft">Copiar diagnóstico</button>
         </div>
-      </div>
-
-      <div class="card">
-        <h2>Sin AthleteData</h2>
-        <label class="file">Importar CSV de Hevy
-          <input type="file" id="hevy-file" accept=".csv,text/csv">
-        </label>
-        <label class="file">Importar sueño y carreras (archivo del Atajo)
-          <input type="file" id="shortcut-file" accept=".json,.txt,application/json">
-        </label>
-      </div>
-
-      <form class="card" id="run-form">
-        <h2>Apuntar carrera</h2>
-        <label>Fecha <input type="date" name="date" required></label>
-        <label>Distancia (km) <input type="number" name="km" step="0.01" min="0.1" inputmode="decimal" required></label>
-        <label>Tiempo (min) <input type="number" name="minutes" step="0.1" min="1" inputmode="decimal" required></label>
-        <label>Pulso medio <input type="number" name="hr" min="40" max="230" inputmode="numeric"></label>
-        <button type="submit">Guardar carrera</button>
-      </form>
-
-      <form class="card" id="sleep-form">
-        <h2>Apuntar sueño</h2>
-        <label>Día en que te levantaste <input type="date" name="date" required></label>
-        <label>Horas dormidas <input type="number" name="hours" step="0.1" min="0" max="24" inputmode="decimal" required></label>
-        <button type="submit">Guardar noche</button>
-      </form>
-
-      <form class="card" id="profile-form">
-        <h2>Tus datos</h2>
-        <label>Edad <input type="number" name="age" min="12" max="100" inputmode="numeric"></label>
-        <label>Altura (cm) <input type="number" name="height" min="120" max="230" inputmode="numeric"></label>
-        <label>Peso (kg) <input type="number" name="weight" min="30" max="250" step="0.1" inputmode="decimal"></label>
-        <button type="submit">Guardar</button>
-      </form>
-
-      <div class="card">
-        <h2>Copia de seguridad</h2>
-        <p class="muted">Guárdala en iCloud Drive. Si borras la app sin copia, pierdes el historial.</p>
-        <div class="row">
-          <button type="button" id="backup-export">Guardar copia</button>
-          <label class="file inline">Restaurar
-            <input type="file" id="backup-file" accept=".json,application/json">
-          </label>
-        </div>
-      </div>
+      </details>
     </section>
   </main>
 
+  <!-- ENTRENO EN MARCHA: pantalla completa, un ejercicio cada vez -->
+  <section id="workout" class="screen" hidden aria-label="Entreno en marcha">
+    <header class="screen-top">
+      <button type="button" id="workout-close" class="link">Salir</button>
+      <strong id="workout-step"></strong>
+      <button type="button" id="workout-finish" class="link accent">Terminar</button>
+    </header>
+    <div class="progress"><span id="workout-progress"></span></div>
+
+    <div class="screen-body">
+      <svg class="figure" aria-hidden="true"><use id="workout-figure" href="img/ejercicios.svg#push"></use></svg>
+      <h2 id="workout-name"></h2>
+      <p id="workout-goal" class="goal"></p>
+      <p id="workout-how" class="how"></p>
+
+      <div id="set-head" class="set-row set-head">
+        <span>Serie</span><span>Última vez</span><span id="set-unit">Reps</span><span>Hecha</span>
+      </div>
+      <div id="set-rows"></div>
+      <button type="button" id="add-set" class="soft wide">+ Añadir serie</button>
+    </div>
+
+    <footer class="screen-foot">
+      <div id="rest" class="rest" hidden>
+        <span>Descansa <strong id="rest-time">0:00</strong></span>
+        <button type="button" id="rest-skip" class="link">Saltar</button>
+      </div>
+      <div class="foot-row">
+        <button type="button" id="prev-exercise" class="soft">Anterior</button>
+        <button type="button" id="next-exercise" class="primary">Siguiente</button>
+      </div>
+    </footer>
+  </section>
+
   <nav class="tabs" aria-label="Secciones">
-    <button type="button" data-view="hoy" aria-current="page">Hoy</button>
-    <button type="button" data-view="progreso">Progreso</button>
-    <button type="button" data-view="revision">Revisión</button>
-    <button type="button" data-view="datos">Datos</button>
+    <button type="button" data-view="hoy" aria-current="page"><svg aria-hidden="true"><use href="img/ejercicios.svg#home"></use></svg>Hoy</button>
+    <button type="button" data-view="progreso"><svg aria-hidden="true"><use href="img/ejercicios.svg#chart"></use></svg>Progreso</button>
+    <button type="button" data-view="datos"><svg aria-hidden="true"><use href="img/ejercicios.svg#gear"></use></svg>Ajustes</button>
   </nav>
 
   <script type="module" src="js/main.js"></script>

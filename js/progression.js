@@ -1,8 +1,20 @@
 import {library,skills,identify,initial} from './plan.js'
 import {day,classify} from './sleep.js'
+// Conserva las importaciones completas en la copia, pero da prioridad al registro local.
+export function sessions(data){
+  const local=new Set()
+  for(const w of data.workouts) if(w.id.startsWith('app-')){
+    for(const e of w.exercises) local.add(w.date+identify(e.name)?.id)
+  }
+  return data.workouts.flatMap(w=>{
+    if(!w.id.startsWith('hevy-')) return [w]
+    const exercises=w.exercises.filter(e=>!local.has(w.date+identify(e.name)?.id))
+    return exercises.length?[{...w,exercises}]:[]
+  })
+}
 export function history(data,id,today=day()){
   const out=[]
-  for(const w of data.workouts){
+  for(const w of sessions(data)){
     if(w.date>today) continue
     for(const e of w.exercises){
       const match=identify(e.name)
@@ -30,20 +42,20 @@ export function recommend(data,id,sets,now=new Date(),rest=recovery(data,now)){
   const entries=history(data,id,day(now)).filter(x=>!data.tests.date||x.date>=data.tests.date)
   const last=entries.at(-1)
   let level=last?.level??initial(id,data.tests),target=lo
-  let reason=last?'Consolida el mínimo en todas las series.':'Empieza en el mínimo según tu prueba o en la primera variante si falta una marca.'
+  let reason=last?'Intenta completar todas las series.':'Empieza con pocas repeticiones y cuida la postura.'
   if(rest.reason){
     sets=Math.ceil(sets*0.6)
-    reason=rest.reason+'. Descarga hoy y deja tres repeticiones en reserva.'
+    reason=rest.reason+'. Hoy harás menos series. Para antes de agotarte.'
   }else if(last){
     const same=entries.slice(-3).filter(x=>x.level===level&&x.date>=day(now,-28))
     const needed=skills[id]?3:sets
     if(last.values.length>=needed && last.min>=hi){
       if(level<variants.length-1){
         level++
-        reason='Has completado el máximo en todas las series. Sube de variante y vuelve al mínimo.'
+        reason='Has completado el máximo en todas las series. Prueba el siguiente nivel.'
       }else{
         target=hi
-        reason='Ya dominas la última variante. Mantén la técnica.'
+        reason='Ya dominas el último nivel. Mantén la técnica.'
       }
     }else{
       target=Math.min(hi,Math.max(lo,last.min+1))
@@ -81,7 +93,7 @@ export function summary(data,now=new Date()){
   const within=x=>x.date>=day(now,1-7*weeks)&&x.date<=day(now)
   const runs=data.runs.filter(within), nights=data.nights.filter(within)
   const lines=['Bloque de '+weeks+' semanas. Prioridad de fuerza y músculo.',
-    data.workouts.filter(within).length+' entrenamientos de fuerza.',
+    sessions(data).filter(within).length+' entrenamientos de fuerza.',
     runs.length+' carreras, '+runs.reduce((a,r)=>a+r.km,0).toFixed(1)+' km.',
     nights.length+' noches registradas, '+nights.filter(n=>classify(n.hours)==='mala').length+' malas.']
   for(const [id,e] of Object.entries(library)){
