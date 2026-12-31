@@ -11,10 +11,15 @@ const shape=(schema,partial=false)=>v=>v && typeof v==='object' && !Array.isArra
 const count=n=>Number.isInteger(n)&&n>=0
 const set=shape({index:count,type:string,kg:optional(number),reps:optional(count),seconds:optional(between(0,86400)),
   km:optional(between(0,1000)),rpe:optional(between(0,10))})
+const absent=f=>v=>v===undefined||f(v)
+const choice=(...values)=>absent(v=>values.includes(v))
+const exercise=shape({name:string,sets:array(set),target:absent(between(0,86400)),soft:absent(v=>typeof v==='boolean'),
+  pain:choice('muneca','codo','hombro','espalda','pierna','otra')})
 const schemas={
-  workouts:shape({id:string,date,title:v=>typeof v==='string',exercises:array(shape({name:string,sets:array(set)}))}),
+  workouts:shape({id:string,date,title:v=>typeof v==='string',exercises:array(exercise),
+    effort:choice('facil','justo','duro'),note:absent(v=>typeof v==='string'&&v.length<=300)}),
   nights:shape({date,hours:between(0,24)}),
-  runs:shape({date,id:string,km:between(0.001,1000),minutes:between(0.01,10000),hr:optional(between(1,300))})
+  runs:shape({date,id:string,km:between(0.001,1000),minutes:between(0.01,10000),feel:choice('comoda','dura','dolor'),hr:optional(between(1,300))})
 }
 const level=n=>count(n)&&n<=4
 const marks={push:count,pull:count,dip:count,leg:count,planche:count,front:count,muscle:count,
@@ -25,7 +30,7 @@ const valid=shape({version:v=>v===1,
   ...Object.fromEntries(Object.entries(schemas).map(([k,f])=>[k,array(f)])),
   profile:shape({age:between(12,100),height:between(120,230),weight:between(30,250)},true),
   tests:v=>partial(v)||complete(v),
-  settings:shape({weeks:n=>Number.isInteger(n)&&between(4,6)(n)})})
+  settings:shape({deloadUntil:absent(date),deloadDismissed:absent(date),weeks:n=>Number.isInteger(n)&&between(4,6)(n)})})
 const key=(k,r)=>k==='nights'?r.date:r.id
 function check(data){
   if(data && typeof data==='object' && !Object.hasOwn(data,'protectedHevy')) data={...data,protectedHevy:[]}
@@ -88,5 +93,11 @@ export async function openStore(factory=globalThis.indexedDB){
       return check({...data,workouts,protectedHevy:[...protectedHevy]})
     })
   }
-  return {changeWorkout,read:()=>transact(),save:patch=>transact(d=>merge(d,patch)),replace:text=>transact(()=>restore(text))}
+  function remove(kind,id){
+    return transact(data=>{
+      if(!['runs','nights'].includes(kind)) throw Error('Tipo de registro desconocido.')
+      return {...data,[kind]:data[kind].filter(row=>key(kind,row)!==id)}
+    })
+  }
+  return {remove,changeWorkout,read:()=>transact(),save:patch=>transact(d=>merge(d,patch)),replace:text=>transact(()=>restore(text))}
 }

@@ -1,7 +1,7 @@
 const assets=['./','index.html','styles.css','img/ejercicios.svg','manifest.webmanifest','icon-180.png',
-  ...['main','days','guide','workout','store','sleep','import-hevy','import-shortcut','plan','progression','athletedata','videos','tools','stats','reminder'].map(name=>'js/'+name+'.js')]
+  ...['main','days','guide','workout','store','sleep','import-hevy','import-shortcut','plan','progression','runplan','adjust','warmup','videos','tools','stats','reminder'].map(name=>'js/'+name+'.js')]
 const prefix='entreno-'+self.registration.scope+'-'
-const cacheName=prefix+'8'
+const cacheName=prefix+'12'
 const local=new Set(assets.map(path=>new URL(path,self.registration.scope).href))
 self.addEventListener('install',event=>event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(assets.map(path=>new Request(path,{cache:"reload"})))).then(()=>self.skipWaiting())))
 self.addEventListener('activate',event=>event.waitUntil((async()=>{

@@ -1,3 +1,5 @@
+import {adjust,pendingPain,alternatives,repeatedPain,stopForPain} from './adjust.js'
+import {fullDate} from './days.js'
 import {day} from './sleep.js'
 import {library,skills} from './plan.js'
 import {history,recommend,recovery} from './progression.js'
@@ -17,14 +19,14 @@ const titles={dip:'Fondos',push:'Flexiones',pull:'Dominadas',leg:'Sentadilla a u
 const key='entreno.enCurso'
 export function record(draft){
   const exercises=[]
-  for(const {id,level,rows,name} of draft.items){
+  for(const {id,level,rows,name,soft,pain,target} of draft.items){
     const sets=rows.filter(row=>row.ok).map(({value,kg=null},index)=>({
       index,type:'normal',kg,km:null,rpe:null,
       reps:timed(id)?null:value,seconds:timed(id)?value:null
     }))
-    if(sets.length) exercises.push({name:id?library[id].variants[level][0]:name,sets})
+    if(sets.length||pain) exercises.push({...(soft?{soft,...(id?{target}:{})}:{}),...(pain?{pain}:{}),name:id?library[id].variants[level][0]:name,sets})
   }
-  return {id:draft.id,date:draft.date,title:draft.title,exercises}
+  return {id:draft.id,date:draft.date,title:draft.title,exercises,...(draft.effort?{effort:draft.effort}:{}),...(draft.note?{note:draft.note}:{})}
 }
 export function weightInput(add,parent,value){
   const input=add(parent,'input')
@@ -40,7 +42,7 @@ function prepare(e){
   return {...e,rows:Array.from({length:e.sets},()=>({value:e.target,ok:false}))}
 }
 export function workoutScreen({$,add,clear,safe,save,getData}){
-  const tools=exerciseTools($)
+  const tools=exerciseTools($,()=>draft?.past)
   let bests
   let draft,timer,saving=false
   const screen=$('workout'),next=$('next-exercise'),prev=$('prev-exercise')
@@ -51,7 +53,7 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
     screen.hidden=false
     document.querySelector('.tabs').hidden=true
     document.querySelector('main').inert=true
-    for(const node of [finish,$('set-head'),$('add-set'),$('exercise-actions')]) node.hidden=testing
+    for(const node of [finish,$('intensity'),$('set-head'),$('add-set'),$('exercise-actions')]) node.hidden=testing
     $('workout-step').textContent=(index+1)+' de '+length
     $('workout-progress').style.width=(index+1)*100/length+'%'
     $('workout-figure').parentElement.toggleAttribute('hidden',!id)
@@ -79,7 +81,7 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
       if(saving) return
       saving=true
       screen.inert=true
-      try{await fn()}finally{screen.inert=false;saving=false}
+      try{await fn()}finally{screen.inert=!$('finish-screen').hidden;saving=false}
     })
   }
   function test(){
@@ -162,14 +164,14 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
     }
     function choose(e){
       const {items,index}=draft
-      const replace=swap&&!items[index].rows.some(row=>row.ok)
+      const replace=swap&&!items[index].pain&&!items[index].rows.some(row=>row.ok)
       draft.index=replace?index:index+1
       items.splice(draft.index,replace?1:0,prepare(e))
       stop()
       cancel()
       exercise()
     }
-    const now=new Date(),data=getData(),rest=recovery(data,now)
+    const now=new Date(draft.date+'T12:00:00'),data=getData(),rest=recovery(data,now)
     for(const id of Object.keys(library)){
       const e={id,...recommend(data,id,3,now,rest)}
       const button=add(add(list,'li'),'button')
@@ -204,14 +206,85 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
   }
   $('swap-exercise').onclick=()=>pick(true)
   $('add-exercise').onclick=()=>pick(false)
+  function painDialog(e){
+    const panel=$('pain-screen'),zones=$('pain-zones'),result=$('pain-result')
+    stop()
+    screen.inert=true
+    panel.hidden=zones.hidden=false
+    result.hidden=true
+    $('pain-close').hidden=false
+    $('pain-close').focus()
+    function back(){
+      panel.hidden=true
+      screen.inert=false
+      exercise()
+    }
+    $('pain-close').onclick=back
+    panel.onkeydown=event=>{if(event.key==='Escape'&&!e.pain) back()}
+    for(const button of zones.children) button.onclick=()=>{
+      const zone=button.dataset.zone
+      stopForPain(e,zone)
+      pendingPain(draft,zone,confirm)
+      persist()
+      zones.hidden=$('pain-close').hidden=true
+      result.hidden=false
+      const data=getData(),list=clear('pain-list')
+      const options=alternatives(e.id,zone)
+      $('pain-advice').textContent='Deja este ejercicio. '+
+        (repeatedPain(data,draft.date,zone)?'Te ha dolido ahí varios días. Pide a un fisioterapeuta que lo revise. ':'')+
+        (options.length?'Prueba otra opción solo si no te duele.':'No tengo alternativas para esa zona.')
+      const now=new Date(draft.date+'T12:00:00'),rest=recovery(data,now)
+      for(const id of options){
+        const alt={id,...recommend(data,id,3,now,rest)}
+        add(add(list,'li'),'button',displayName(alt)).onclick=()=>{
+          draft.items.splice(++draft.index,0,prepare(alt))
+          persist()
+          back()
+        }
+      }
+      $('pain-skip').onclick=()=>{
+        const last=draft.index===draft.items.length-1
+        if(!last) draft.index++
+        persist()
+        back()
+        if(last) finish.onclick()
+      }
+      $('pain-skip').focus()
+    }
+  }
   function exercise(){
     const {index,items}=draft,e=items[index],{id,level,target,rows}=e
     const single=['leg','split'].includes(id)||id==='hinge'&&level===1||id==='curl'&&level===2
-    const goal=!id?'3 series de repeticiones':e.sets+' series de '+target+(timed(id)?' segundos':' repeticiones')+(single?' por pierna':'')
-    const entries=history(getData(),id,day(),e.name)
-    const last=entries.findLast(x=>x.level===level)
-    const reason=entries.length||e.reason.includes('menos series')?e.reason:''
-    show(false,index,items.length,id,displayName(e),goal,[how[id],reason].join(' ').trim())
+    const goal=e.pain?'Ejercicio interrumpido':!id?rows.length+' series de repeticiones':rows.length+' series de '+target+(timed(id)?' segundos':' repeticiones')+(single?' por pierna':'')
+    const entries=history(getData(),id,draft.date,e.name)
+    const last=entries.findLast(x=>!x.soft&&x.level===level)
+    const explain=!e.step&&!e.pain&&(entries.length||e.reason?.includes('dolor')||e.reason?.includes('menos series'))
+    const reason=explain?e.reason:''
+    show(false,index,items.length,id,displayName(e),goal,[e.warning,how[id],reason].filter(Boolean).join(' ').trim())
+    function intensity(){
+      const locked=!id||!!e.pain||!rows.some(r=>!r.ok)
+      $('easier').hidden=locked||e.step===-2
+      $('harder').hidden=locked||e.step===2
+      $('normal').hidden=!e.step||!!e.pain||(!rows.some(r=>!r.ok)&&!e.removed)
+      $('pain').hidden=$('add-set').hidden=$('swap-exercise').hidden=!!e.pain
+      $('intensity-note').textContent=e.message||''
+    }
+    function change(direction){
+      adjust(draft,index,direction)
+      if(direction&&!draft.asked){
+        draft.asked=true
+        if(confirm('¿Quieres aplicar este cambio también al resto del entreno?')){
+          for(let j=items.length-1;j>draft.index;j--) adjust(draft,j,direction)
+        }
+      }
+      persist()
+      exercise()
+    }
+    $('easier').onclick=()=>change(-1)
+    $('harder').onclick=()=>change(1)
+    $('normal').onclick=()=>change(0)
+    $('pain').onclick=()=>painDialog(e)
+    intensity()
     $('set-unit').textContent=timed(id)?'Segs':'Reps'
     const controls=[]
     function row(state,i){
@@ -236,6 +309,7 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
       input.setAttribute('aria-label',(timed(id)?'Segundos':'Repeticiones')+' de la serie '+(i+1))
       const button=add(line,'button','✓')
       button.setAttribute('aria-label','Marcar serie '+(i+1))
+      button.disabled=!!e.pain
       function update(){
         line.classList.toggle('ok',state.ok)
         button.setAttribute('aria-pressed',String(state.ok))
@@ -252,7 +326,8 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
         state.value=input.valueAsNumber
         state.ok=!state.ok
         update()
-        if(state.ok){
+        intensity()
+        if(state.ok&&!draft.past){
           enableSound()
           draft.until=Date.now()+(library[id]?.rest??90)*1000
           persist()
@@ -270,7 +345,7 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
       controls.push({input,button})
     }
     rows.forEach(row)
-    tools.setup(id,displayName(e),target,timed(id)?seconds=>{
+    tools.setup(id,displayName(e),target,!e.pain&&!draft.past&&timed(id)?seconds=>{
       let i=rows.findIndex(r=>!r.ok)
       if(i<0){
         $('add-set').click()
@@ -282,7 +357,9 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
       button.click()
     }:null)
     $('add-set').onclick=()=>{
-      rows.push({value:target,ok:false})
+      if(e.base) e.base.sets++
+      rows.push({value:target,ok:false,...(e.step?{original:e.base.target}:{})})
+      intensity()
       row(rows.at(-1),rows.length-1)
       persist()
       $('set-rows').lastChild.scrollIntoView({block:'nearest'})
@@ -296,7 +373,7 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
     next.onclick=index===items.length-1?finish.onclick:()=>move(1)
   }
   function open(){
-    bests=collect(getData()).bests
+    bests=draft.past?new Map():collect(getData()).bests
     for(const item of draft.items) for(const row of item.rows){
       const key=bestKey(item)
       if(row.ok&&beats(row,bests.get(key))) bests.set(key,{...row})
@@ -305,20 +382,51 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
       const workout=record(draft)
       if(!workout.exercises.length){
         if(!confirm('No has marcado ninguna serie. ¿Quieres salir sin guardar?')) return
-      }else await save({workouts:[workout]},'Entreno guardado.')
+      }else{
+        stop()
+        const panel=$('finish-screen'),field=$('finish-note'),buttons=$('effort').children
+        panel.hidden=false
+        field.value=draft.note??''
+        field.oninput=()=>{draft.note=field.value.trim();persist()}
+        function refresh(){
+          for(const b of buttons) b.setAttribute('aria-pressed',String(draft.effort===b.dataset.effort))
+        }
+        for(const b of buttons) b.onclick=()=>{
+          draft.effort=draft.effort===b.dataset.effort?undefined:b.dataset.effort
+          refresh()
+          persist()
+        }
+        refresh()
+        $('finish-back').onclick=()=>{
+          panel.hidden=true
+          screen.inert=false
+          finish.focus()
+        }
+        $('finish-save').onclick=action(async()=>{
+          panel.inert=true
+          try{
+            await save({workouts:[record(draft)]},'Entreno guardado.')
+            discard()
+            panel.hidden=true
+            hide()
+          }finally{panel.inert=false}
+        })
+        $('finish-back').focus()
+        return
+      }
       discard()
       hide()
     })
     close.onclick=()=>{
-      if(record(draft).exercises.length&&!confirm('¿Salir y descartar las series marcadas?')) return
+      if(record(draft).exercises.length&&!confirm('¿Salir y descartar lo que has apuntado?')) return
       discard()
       hide()
     }
     exercise()
     if(draft.until) countdown()
   }
-  function start(title,plan){
-    draft={date:day(),id:'app-'+crypto.randomUUID(),title,index:0,until:0,
+  function start(title,plan,date=day()){
+    draft={date,past:date<day(),id:'app-'+crypto.randomUUID(),title,index:0,until:0,
       items:plan.map(prepare)}
     persist()
     open()
@@ -326,11 +434,24 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
   function resume(){
     let saved
     try{saved=JSON.parse(localStorage.getItem(key))}catch{return discard()}
-    if(!saved) return
-    if(saved.date!==day()||!getData().tests.date||!saved.items?.[saved.index]||
-      getData().workouts.some(w=>w.id===saved.id)||!confirm('Tienes un entreno de hoy sin terminar. ¿Quieres seguir?')) return discard()
+    const validItem=e=>e&&Array.isArray(e.rows)&&(e.rows.length||e.pain)&&
+      (e.sets==null||Number.isInteger(e.sets)&&e.sets>=0)&&
+      e.rows.every(r=>r&&typeof r.ok==='boolean'&&(Number.isFinite(r.value)||r.value===null&&!r.ok))&&
+      (e.id?Number.isInteger(e.level)&&library[e.id]?.variants?.[e.level]&&Number.isFinite(e.target):
+        typeof e.name==='string'&&e.name.trim())&&
+      (e.reason==null||typeof e.reason==='string')
+    if(!saved||typeof saved.date!=='string'||!/^\d{4}-\d\d-\d\d$/.test(saved.date)||
+      !Number.isFinite(Date.parse(saved.date))||new Date(saved.date).toISOString().slice(0,10)!==saved.date||
+      saved.date>day()||typeof saved.id!=='string'||!saved.id.trim()||typeof saved.title!=='string'||
+      (saved.until!=null&&!Number.isFinite(saved.until))||
+      !Number.isInteger(saved.index)||!Array.isArray(saved.items)||!saved.items[saved.index]||
+      !saved.items.every(validItem)||getData().workouts.some(w=>w.id===saved.id)) return discard()
+    saved.past=saved.date<day()
+    if(!confirm('Tienes un entreno '+(saved.past?'del '+fullDate(saved.date):'de hoy')+' sin terminar. ¿Quieres seguir? Si cancelas, se descartará.')) return discard()
     draft=saved
+    if(draft.past) draft.until=0
     open()
+    return draft.date
   }
-  return {start,test,resume,discard}
+  return {start,test,resume,discard,wake:tools.wake}
 }

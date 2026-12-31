@@ -140,6 +140,16 @@ th { color: var(--muted); }
 .chart .point { fill: var(--blue); }
 .hidden-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
+.intensity { margin-bottom: 14px; }
+.intensity .pair { margin: 0 0 4px; }
+.intensity p:empty { display: none; }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+.choices button { min-height: 56px; }
+.choices button[aria-pressed="true"] { background: var(--blue); color: #fff; }
+.warm { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 8px; }
+.warm input { width: 22px; height: 22px; flex: none; }
+.row-card { flex-wrap: wrap; }
+
 .tabs { position: fixed; inset: auto 0 0 0; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
 .tabs button { background: none; border-radius: 0; color: var(--muted); font-size: .78rem; padding: 8px 0; }
 .tabs svg { display: block; width: 26px; height: 26px; margin: 0 auto 2px; }

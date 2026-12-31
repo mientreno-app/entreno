@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://mcp.athletedata.health https://www.athletedata.health; object-src 'none'; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; object-src 'none'; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -38,24 +38,33 @@
         <div class="foot-row"><button type="button" id="backup-later" class="soft">Más tarde</button><button type="button" id="backup-now" class="primary">Guardar copia</button></div>
       </article>
 
+      <article id="deload-card" class="card reminder" hidden>
+        <h3>Semana de descarga</h3>
+        <p class="muted">Llevas varios días bajando la intensidad. Una semana con menos series te ayuda a recuperar.</p>
+        <div class="foot-row"><button type="button" id="deload-no" class="soft">Ahora no</button><button type="button" id="deload-yes" class="primary">Hacerla</button></div>
+      </article>
+
       <article id="today-card" class="card today">
         <p id="today-kicker" class="kicker"></p>
         <h2 id="today-title"></h2>
         <p id="today-info" class="muted"></p>
         <ul id="today-list" class="list"></ul>
         <button type="button" id="start-workout" class="primary big">Empezar entreno</button>
+        <button type="button" id="other-workout" class="link accent wide">Elegir otro entreno</button>
       </article>
 
       <article id="run-card" class="card row-card" hidden>
         <svg class="ico" aria-hidden="true"><use href="img/ejercicios.svg#run"></use></svg>
         <div><h3>Correr</h3><p id="run-text" class="muted"></p></div>
         <button type="button" id="log-run" class="soft">Apuntar</button>
+        <button type="button" id="delete-run" class="link danger" hidden>Borrar</button>
       </article>
 
       <article id="sleep-card" class="card row-card sleep">
         <span class="dot" aria-hidden="true"></span>
         <div><h3 id="sleep-title">Sueño</h3><p id="sleep-text" class="muted"></p></div>
         <button type="button" id="log-sleep" class="soft">Apuntar</button>
+        <button type="button" id="delete-sleep" class="link danger" hidden>Borrar</button>
       </article>
     </section>
 
@@ -75,6 +84,7 @@
         <p id="chart-note" class="muted"></p>
       </div>
       <div class="card"><h2>Récords</h2><ul id="record-list" class="list"></ul></div>
+      <div class="card"><h2>Plan de carrera</h2><div id="run-plan"></div></div>
       <div class="card"><h2>Tus 3 retos</h2><div id="ladders"></div></div>
       <div class="card"><h2>Qué toca mejorar</h2><div id="review"></div></div>
       <div class="card"><h2>Tus entrenos</h2><ul id="history" class="list"></ul></div>
@@ -87,7 +97,7 @@
 
     <!-- AJUSTES -->
     <section id="view-datos" class="view" hidden>
-      <header class="head"><h1>Ajustes</h1><p class="muted">Tus datos y conexiones.</p></header>
+      <header class="head"><h1>Ajustes</h1><p class="muted">Tus datos.</p></header>
 
       <div class="card">
         <h2>Sueño y carreras</h2>
@@ -98,14 +108,6 @@
           <button type="submit" class="soft wide">Guardar estos datos</button>
         </form>
       </div>
-
-      <details class="card">
-        <summary>AthleteData (de pago)</summary>
-        <p id="ad-status" class="muted">Sin conectar.</p>
-        <button type="button" id="ad-connect" class="primary wide">Conectar AthleteData</button>
-        <button type="button" id="ad-sync" class="primary wide" disabled>Traer mis datos</button>
-        <button type="button" id="ad-disconnect" class="link" disabled>Desconectar</button>
-      </details>
 
       <div class="card">
         <h2>Pitido de descanso</h2>
@@ -120,6 +122,9 @@
           <label>Distancia (km) <input type="number" name="km" step="0.01" min="0.1" inputmode="decimal" required></label>
           <label>Tiempo (min) <input type="number" name="minutes" step="0.1" min="1" inputmode="decimal" required></label>
           <label>Pulso medio (opcional) <input type="number" name="hr" min="40" max="230" inputmode="numeric"></label>
+          <label>¿Cómo fue? (opcional)
+            <select name="feel"><option value="">Sin decir</option><option value="comoda">Cómoda</option><option value="dura">Me costó</option><option value="dolor">Con molestias</option></select>
+          </label>
           <button type="submit" class="primary wide">Guardar carrera</button>
         </form>
       </details>
@@ -155,11 +160,6 @@
         <button type="button" id="backup-export" class="primary wide">Guardar copia</button>
         <label>Recuperar una copia <input type="file" id="backup-file" accept=".json,application/json"></label>
         <button type="button" id="repeat-test" class="link">Repetir la prueba de nivel</button>
-        <button type="button" id="ad-diagnose" class="link">Descargar diagnóstico</button>
-        <div id="diagnostic-box" hidden>
-          <textarea id="diagnostic-text" rows="6" readonly aria-label="Diagnóstico"></textarea>
-          <button type="button" id="diagnostic-copy" class="soft">Copiar diagnóstico</button>
-        </div>
       </details>
     </section>
   </main>
@@ -183,6 +183,15 @@
         <button type="button" id="watch-btn" class="primary" hidden>Cronómetro</button>
       </div>
       <p id="record-banner" class="record" role="status" hidden></p>
+      <div id="intensity" class="intensity">
+        <div class="pair">
+          <button type="button" id="easier" class="soft">Hoy me cuesta</button>
+          <button type="button" id="harder" class="soft">Voy sobrado</button>
+        </div>
+        <button type="button" id="pain" class="link danger">Me duele</button>
+        <button type="button" id="normal" class="link accent" hidden>Volver a lo normal</button>
+        <p id="intensity-note" class="muted" role="status"></p>
+      </div>
 
       <div id="set-head" class="set-row set-head">
         <span>Serie</span><span>Última vez</span><span>Kg</span><span id="set-unit">Reps</span><span>Hecha</span>
@@ -264,6 +273,76 @@
       <p id="watch-goal" class="muted"></p>
     </div>
     <footer class="screen-foot"><button type="button" id="watch-stop" class="primary big">Parar y apuntar</button></footer>
+  </section>
+
+  <!-- ELEGIR RUTINA -->
+  <section id="routine-screen" class="screen top-screen" hidden role="dialog" aria-modal="true" aria-labelledby="routine-screen-title">
+    <header class="screen-top">
+      <button type="button" id="routine-close" class="link">Cancelar</button>
+      <strong id="routine-screen-title">Elige un entreno</strong>
+      <span class="spacer"></span>
+    </header>
+    <div class="screen-body left">
+      <p id="routine-date" class="muted"></p>
+      <ul id="routine-list" class="list pick"></ul>
+    </div>
+  </section>
+
+  <!-- CALENTAMIENTO -->
+  <section id="warmup-screen" class="screen top-screen" hidden role="dialog" aria-modal="true" aria-labelledby="warmup-screen-title">
+    <header class="screen-top">
+      <button type="button" id="warmup-close" class="link">Cancelar</button>
+      <strong id="warmup-screen-title">Calentamiento</strong>
+      <span class="spacer"></span>
+    </header>
+    <div class="screen-body left">
+      <p class="muted">Unos 6 minutos, sin cansarte. Toca cada paso al terminarlo.</p>
+      <div id="warmup-list"></div>
+    </div>
+    <footer class="screen-foot"><button type="button" id="warmup-go" class="primary big">Empezar el entreno</button></footer>
+  </section>
+
+  <!-- ME DUELE -->
+  <section id="pain-screen" class="screen top-screen" hidden role="dialog" aria-modal="true" aria-labelledby="pain-screen-title">
+    <header class="screen-top">
+      <button type="button" id="pain-close" class="link">Cancelar</button>
+      <strong id="pain-screen-title">¿Dónde te duele?</strong>
+      <span class="spacer"></span>
+    </header>
+    <div class="screen-body left">
+      <p class="record">Si es un dolor fuerte, un chasquido o se hincha, deja de entrenar y que te lo miren.</p>
+      <div id="pain-zones" class="choices">
+        <button type="button" class="soft" data-zone="muneca">Muñeca</button>
+        <button type="button" class="soft" data-zone="codo">Codo</button>
+        <button type="button" class="soft" data-zone="hombro">Hombro</button>
+        <button type="button" class="soft" data-zone="espalda">Espalda</button>
+        <button type="button" class="soft" data-zone="pierna">Rodilla o cadera</button>
+        <button type="button" class="soft" data-zone="otra">Otra</button>
+      </div>
+      <div id="pain-result" hidden>
+        <p id="pain-advice"></p>
+        <ul id="pain-list" class="list pick"></ul>
+        <button type="button" id="pain-skip" class="soft wide">Seguir sin cambiarlo por otro</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- AL TERMINAR -->
+  <section id="finish-screen" class="screen top-screen" hidden role="dialog" aria-modal="true" aria-labelledby="finish-screen-title">
+    <header class="screen-top">
+      <button type="button" id="finish-back" class="link">Volver</button>
+      <strong id="finish-screen-title">¿Cómo ha ido?</strong>
+      <span class="spacer"></span>
+    </header>
+    <div class="screen-body left">
+      <div id="effort" class="choices">
+        <button type="button" class="soft" data-effort="facil" aria-pressed="false">Fácil</button>
+        <button type="button" class="soft" data-effort="justo" aria-pressed="false">Justo</button>
+        <button type="button" class="soft" data-effort="duro" aria-pressed="false">Muy duro</button>
+      </div>
+      <label>Nota (opcional) <textarea id="finish-note" rows="3" maxlength="300"></textarea></label>
+    </div>
+    <footer class="screen-foot"><button type="button" id="finish-save" class="primary big">Guardar entreno</button></footer>
   </section>
 
   <nav class="tabs" aria-label="Secciones">

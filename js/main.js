@@ -5,11 +5,16 @@ import {due,exportCopy} from './reminder.js'
 import {openStore,backup,restore} from './store.js'
 import {parseHevy} from './import-hevy.js'
 import {parseShortcut} from './import-shortcut.js'
-import * as ad from './athletedata.js'
+import {warmup} from './warmup.js'
 import {library,skills,week,identify} from './plan.js'
 import {weightInput,workoutScreen,displayName,levelNames} from './workout.js'
-import {sessions,recommend,history,volume,longRun,summary,recovery} from './progression.js'
+import {sessions,recommend,history,volume,deload,summary,recovery} from './progression.js'
 
+import {zones} from './adjust.js'
+import {runPlan,easyRun} from './runplan.js'
+
+const efforts={facil:'Fácil',justo:'Justo',duro:'Muy duro'}
+const feelings={comoda:'Cómoda',dura:'Me costó',dolor:'Con molestias'}
 const $=id=>document.getElementById(id)
 $('file-warning').remove()
 const fmt=n=>n.toLocaleString('es-ES',{maximumFractionDigits:2})
@@ -41,19 +46,32 @@ const safe=fn=>async event=>{
     if(!$('workout').hidden) $('workout-how').textContent=$('notice').textContent
   }
 }
-function table(id,headers,rows){
+function deletion(kind,row,first=false){
+  return safe(async()=>{
+    const run=kind==='runs'
+    const what=run?(first?'la primera carrera':'la carrera')+' de '+fmt(row.km)+' km y '+fmt(row.minutes)+' min':'la noche de '+fmt(row.hours)+' h'
+    if(!confirm('¿Quieres borrar '+what+' del '+fullDate(row.date)+'?')) return
+    data=await store.remove(kind,run?row.id:row.date)
+    render()
+    notice('Registro borrado.')
+  })
+}
+function table(id,headers,rows,records){
   const root=clear(id)
   if(!rows.length) return add(root,'p','Aún no hay registros.','muted')
   const t=add(root,'table'),head=add(t,'tr')
+  if(records) headers.push('')
   headers.forEach(h=>add(head,'th',h))
-  for(const row of rows){
+  for(const [i,row] of rows.entries()){
     const tr=add(t,'tr')
     row.forEach(v=>add(tr,'td',v))
+    if(records) add(add(tr,'td'),'button','Borrar','link danger').onclick=deletion(id,records[i])
   }
 }
-let store,data,busy=false
+let store,data
 const tabs=[...document.querySelectorAll('[data-view]')]
 for(const tab of tabs) tab.onclick=()=>{
+  if(tab.dataset.view==='datos') for(const kind of ['sleep','run']) $(kind+'-form').elements.date.value=day()
   for(const item of tabs){
     $('view-'+item.dataset.view).hidden=item!==tab
     if(item===tab) item.setAttribute('aria-current','page')
@@ -83,7 +101,7 @@ for(const kind of ['sleep','run']) $('log-'+kind).onclick=()=>{
   $(kind+'-form').elements.date.value=date
   box.scrollIntoView({block:'start'})
 }
-const titles=['Descanso','Pecho, hombros y brazos','Espalda y brazos','Piernas y abdomen','Descanso','Tren superior','Carrera suave']
+const titles=['Descanso','Pecho, hombros y brazos','Espalda y brazos','Piernas y abdomen','Descanso','Tren superior','Tirada larga']
 const selection=calendar()
 function choose(date){
   selection.select(date)
@@ -106,7 +124,7 @@ function renderWeek(view,done,current){
     const button=li.firstElementChild??add(li,'button','LMXJVSD'[j])
     const number=button.firstElementChild??add(button,'strong')
     number.textContent=Number(date.slice(-2))
-    const i=(j+1)%7,training=week[i][1].length||i===6
+    const i=(j+1)%7,training=week[i][1].length||i===6||easyRun(i)
     const completed=date<=current&&done.has(date)
     li.className=completed?'done':training?'train':'restday'
     const state=completed?'actividad registrada':!training?'descanso':
@@ -120,6 +138,66 @@ function renderWeek(view,done,current){
 }
 const generic={push:'Flexiones',dip:'Fondos',pike:'Flexiones pica',pull:'Dominadas',row:'Remo',
   leg:'Sentadilla a una pierna',split:'Zancadas',curl:'Curl de piernas',hinge:'Peso muerto rumano',abs:'Elevaciones de piernas'}
+function dialog(name,trigger){
+  const panel=$(name+'-screen'),close=$(name+'-close')
+  const background=[document.querySelector('main'),document.querySelector('.tabs')]
+  function cancel(){
+    panel.hidden=true
+    for(const node of background) node.inert=false
+    screen.wake()
+    trigger.focus()
+  }
+  close.onclick=cancel
+  panel.onkeydown=event=>{if(event.key==='Escape') cancel()}
+  for(const node of background) node.inert=true
+  panel.hidden=false
+  panel.querySelector('.screen-body').scrollTop=0
+  close.focus()
+  screen.wake()
+  return cancel
+}
+function refreshDay(current,trigger){
+  if(current===day()) return false
+  choose(day())
+  alert('Ha cambiado el día. Se ha actualizado la rutina de hoy.')
+  if(!trigger.hidden) trigger.click()
+  return true
+}
+function begin(title,plan,date,trigger){
+  if(date<day()) return screen.start(title,plan,date)
+  const list=clear('warmup-list')
+  for(const step of warmup(plan.map(e=>e.id))){
+    const label=add(list,'label',undefined,'warm')
+    add(label,'input').type='checkbox'
+    add(label,'span',step)
+  }
+  const cancel=dialog('warmup',trigger)
+  $('warmup-go').onclick=safe(()=>{
+    cancel()
+    if(!refreshDay(date,trigger)) screen.start(title,plan,date)
+  })
+}
+function routines(date,trigger){
+  const current=day()
+  $('routine-date').textContent=fullDate(date)
+  const list=clear('routine-list'),now=new Date(date+'T12:00:00'),rest=recovery(data,now)
+  const cancel=dialog('routine',trigger)
+  for(const [name,items] of week){
+    if(!items.length) continue
+    const plan=makePlan(items,now,rest)
+    const button=add(add(list,'li'),'button')
+    const box=add(button,'span')
+    add(box,'strong',name)
+    add(box,'span',plan.map(displayName).join(', '))
+    button.onclick=safe(()=>{
+      cancel()
+      if(!refreshDay(current,trigger)) begin(name,plan,date,trigger)
+    })
+  }
+}
+function makePlan(items,now,rest){
+  return items.map(([id,n])=>({id,...recommend(data,id,n,now,rest)}))
+}
 function today(now){
   const current=day(now),view=selection.read(current)
   const {date,weekday:i,isToday,future}=view
@@ -132,28 +210,44 @@ function today(now){
   $('sleep-card').dataset.quality=quality
   $('sleep-title').textContent=night?labels[quality]:'Sueño'
   $('sleep-text').textContent=night?fmt(night.hours)+' h':isToday?'Sin apuntar hoy':'Sin apuntar'
-  const [,items,run]=week[i],rest=isToday?recovery(data,now):null
+  const unload=deload(data,now)
+  $('deload-card').hidden=!isToday||!unload.offer
+  $('deload-yes').onclick=safe(()=>save({settings:{...data.settings,deloadUntil:day(now,6)}},'Empieza tu semana de descarga.'))
+  $('deload-no').onclick=safe(()=>save({settings:{...data.settings,deloadDismissed:current}},'De acuerdo.'))
+  if(isToday&&unload.active) $('week-label').textContent+=' · Semana de descarga'
+  const [,items]=week[i],rest=isToday?recovery(data,now):null
   const list=clear('today-list'),start=$('start-workout'),testing=isToday&&!data.tests.date
   const runs=data.runs.filter(r=>r.date===date)
-  const plannedRun=i===6?'Tirada larga a ritmo suave':run
-  $('run-card').hidden=testing||!(future?plannedRun:runs.length||i===6||run&&!rest?.reason)
+  const other=$('other-workout')
+  other.hidden=future||!data.tests.date
+  other.textContent=isToday?'Elegir otro entreno':'Apuntar un entreno de este día'
+  const onDay=(button,action)=>safe(()=>{
+    if(!refreshDay(current,button)) return action()
+  })
+  other.onclick=onDay(other,()=>routines(date,other))
+  $('delete-sleep').hidden=future||!night
+  $('delete-sleep').onclick=night?deletion('nights',night):null
+  $('delete-run').hidden=future||!runs.length
+  $('delete-run').onclick=runs.length?deletion('runs',runs[0],runs.length>1):null
+  const plannedRun=i===6?'Tirada larga':easyRun(i)
+  $('run-card').hidden=!runs.length&&(testing||!plannedRun)
   $('log-run').hidden=future||!!runs.length
-  if(!future&&runs.length){
-    $('run-text').textContent=runs.map(r=>fmt(r.km)+' km · '+fmt(r.minutes)+' min').join(' / ')
-  }else if(isToday&&!testing&&i===6){
-    const {km,reason}=longRun(data,now)
-    $('run-text').textContent=km?'Hasta '+fmt(km)+' km a ritmo suave. '+reason:'Corre a un ritmo que te permita hablar.'
-  }else $('run-text').textContent=plannedRun?(date<current?'Sin apuntar. Tocaba: ':'')+plannedRun:''
-  list.hidden=testing
+  if(runs.length){
+    $('run-text').textContent=runs.map(r=>[fmt(r.km)+' km',fmt(r.minutes)+' min',feelings[r.feel],
+      r.feel==='dolor'?'Si te duele al correr, para.':''].filter(Boolean).join(' · ')).join(' / ')
+  }else if(i===6&&date>=current){
+    $('run-text').textContent=longText(runPlan(data,new Date(date+'T12:00:00')))
+  }else $('run-text').textContent=(date<current?'Sin apuntar. Tocaba: ':'')+plannedRun
+  list.hidden=testing&&!saved.length
   start.className='primary big'
   start.hidden=!isToday||(!testing&&!items.length)
   start.onclick=null
   $('today-kicker').textContent=testing?'Prueba de nivel':items.length?'Fuerza':'Hoy'
-  if(testing){
+  if(testing&&!saved.length){
     $('today-title').textContent='Primero mido tu nivel'
     $('today-info').textContent='Haz una prueba cada vez. Puedes seguir otro día.'
     start.textContent=Object.keys(data.tests).length?'Continuar prueba':'Empezar prueba'
-    start.onclick=safe(screen.test)
+    start.onclick=onDay(start,screen.test)
     return
   }
   if(!future&&saved.length){
@@ -166,34 +260,35 @@ function today(now){
       const button=add(header,'button','Corregir','soft')
       // Editar el registro completo conserva los ejercicios que sessions() oculta.
       button.onclick=()=>editWorkout(data.workouts.find(x=>x.id===w.id),button)
-      for(const e of w.exercises) add(add(add(list,'li'),'div',displayName({...identify(e.name),name:e.name})),'span',series(e.sets))
+      if(w.effort||w.note) add(list,'li',[efforts[w.effort],w.note].filter(Boolean).join(' · '))
+      for(const e of w.exercises) add(add(add(list,'li'),'div',displayName({...identify(e.name),name:e.name})),'span',[series(e.sets),e.pain?'Dolor en '+zones[e.pain]:e.soft?'Menos intensidad':''].filter(Boolean).join(' · '))
     }
-    if(isToday&&items.length){
+    if(testing){
+      start.textContent='Continuar prueba'
+      start.onclick=onDay(start,screen.test)
+    }else if(isToday&&items.length){
       start.className='soft big'
       start.textContent='Entrenar otra vez'
-      start.onclick=safe(()=>screen.start(titles[i],makePlan()))
+      start.onclick=onDay(start,()=>begin(titles[i],makePlan(items,now,rest),date,start))
     }
     return
   }
   if(!isToday){
     $('today-kicker').textContent=items.length?'Fuerza':'Plan'
-    $('today-title').textContent=future?titles[i]:'No apuntaste entreno'
-    $('today-info').textContent=future?'Previsto. Las series pueden cambiar según tus marcas y tu sueño.':'Tocaba: '+titles[i]
+    $('today-title').textContent=future||(!plannedRun&&!items.length)?titles[i]:'No apuntaste entreno'
+    $('today-info').textContent=!items.length&&(future||!plannedRun)?'':future?'Previsto. Las series pueden cambiar según tus marcas y tu sueño.':'Tocaba: '+titles[i]
     list.hidden=!items.length
     for(const [id] of items) add(list,'li',skills[id]?.name??generic[id])
     return
   }
-  function makePlan(){
-    return items.map(([id,n])=>({id,...recommend(data,id,n,now,rest)}))
-  }
   list.hidden=!items.length
-  const plan=makePlan()
+  const plan=makePlan(items,now,rest)
   const seconds=plan.reduce((sum,e)=>sum+e.sets*(40+library[e.id].rest)-library[e.id].rest,300)
   $('today-title').textContent=titles[i]
   $('today-info').textContent=items.length?plan.length+' ejercicios · Unos '+Math.round(seconds/60)+' min':
     i===6?'Hoy descansas de la fuerza.':'Hoy no toca entrenar.'
   start.textContent='Empezar entreno'
-  start.onclick=safe(()=>screen.start(titles[i],plan))
+  start.onclick=onDay(start,()=>begin(titles[i],plan,date,start))
   for(const e of plan){
     const li=add(list,'li'),ns='http://www.w3.org/2000/svg'
     const svg=document.createElementNS(ns,'svg'),use=document.createElementNS(ns,'use')
@@ -234,7 +329,7 @@ function editWorkout(w,trigger){
   $('editor-date').textContent=workoutLabel(w)
   const groups=w.exercises.map(e=>{
     const box=add(list,'div',undefined,'edit-exercise')
-    add(box,'h3',e.name)
+    add(box,'h3',e.name+(e.pain?' · Dolor en '+zones[e.pain]:''))
     const rows=e.sets.map((set,i)=>{
       const row=add(box,'div',undefined,'edit-set')
       add(row,'span',i+1)
@@ -258,14 +353,14 @@ function editWorkout(w,trigger){
           line.firstChild.textContent=j+1
           line.querySelector('button').setAttribute('aria-label','Quitar la serie '+(j+1)+' de '+e.name)
         })
-        if(!remaining.length) box.remove()
+        if(!remaining.length&&!e.pain) box.remove()
         const target=remaining[0]?.querySelector('button')??$('editor-save')
         target.focus()
       }
       return ()=>row.parentElement?[{...set,kg:weight.value===''?null:weight.valueAsNumber,
         [unit]:input.value===''?null:input.valueAsNumber}]:[]
     })
-    return ()=>({name:e.name,sets:rows.flatMap(read=>read())})
+    return ()=>({...e,sets:rows.flatMap(read=>read())})
   })
   async function commit(replacement){
     if(!replacement&&!confirm('¿Quieres borrar este entreno?')) return
@@ -281,7 +376,7 @@ function editWorkout(w,trigger){
   }
   $('editor-save').onclick=()=>{
     for(const input of list.querySelectorAll('input')) if(!input.reportValidity()) return
-    const exercises=groups.map(read=>read()).filter(e=>e.sets.length)
+    const exercises=groups.map(read=>read()).filter(e=>e.sets.length||e.pain)
     return commit(exercises.length?{...w,exercises}:null)
   }
   $('editor-delete').onclick=()=>commit(null)
@@ -292,7 +387,16 @@ function editWorkout(w,trigger){
   editor.querySelector('.screen-body').scrollTop=0
   $('editor-close').focus()
 }
+function longText({km,reason}){
+  return (km?'Hasta '+fmt(km)+' km':'Corre suave')+' a ritmo de conversación. '+reason
+}
 function progress(now){
+  const plan=runPlan(data,now),box=clear('run-plan')
+  add(box,'h3','Objetivo: '+fmt(plan.phase)+' km cómodos · Semana '+plan.week)
+  add(box,'p','Tirada del sábado: '+longText(plan))
+  add(box,'p','Martes: '+easyRun(2)+'. Viernes: '+easyRun(5)+'.')
+  add(box,'p','Primero, 10 km en unos seis meses. Después, media maratón (21,1 km) y maratón (42,2 km). Avanza cuando completes cada distancia sin dolor y sin que te cueste.')
+  add(box,'p','Tu prioridad es ganar músculo y fuerza. Preparar una maratón puede dificultarlo.','muted')
   renderStats(data,$,add,clear)
   renderHistory()
   const ladders=clear('ladders'),records=[],rest=recovery(data,now)
@@ -321,9 +425,10 @@ function progress(now){
     fill.style.width=Math.min(100,n*10)+'%'
     add(bar,'span',n)
   }
-  add(bars,'p','La barra se llena con 10 series. No incluye el calentamiento ni los tres retos.','muted')
-  table('runs',['Fecha','Km','Min','Pulso'],data.runs.slice(-12).reverse().map(r=>[r.date,fmt(r.km),fmt(r.minutes),r.hr??'—']))
-  table('nights',['Despertar','Horas','Cantidad'],data.nights.slice(-14).reverse().map(n=>[n.date,fmt(n.hours),classify(n.hours)]))
+  add(bars,'p','La barra se llena con 10 series. No incluye el calentamiento, los tres retos ni los ejercicios en los que bajaste la intensidad o sentiste dolor.','muted')
+  const runs=data.runs.slice(-12).reverse(),recentNights=data.nights.slice(-14).reverse()
+  table('runs',['Fecha','Km','Min','Pulso','Sensación'],runs.map(r=>[r.date,fmt(r.km),fmt(r.minutes),r.hr??'—',feelings[r.feel]??'—']),runs)
+  table('nights',['Despertar','Horas','Cantidad'],recentNights.map(n=>[n.date,fmt(n.hours),classify(n.hours)]),recentNights)
   const review=clear('review'),monday=day(now,-((now.getDay()+6)%7))
   const current=x=>x.date>=monday&&x.date<=day(now)
   const workouts=sessions(data).filter(current).length
@@ -341,7 +446,7 @@ function progress(now){
   const select=add(add(review,'label','Duración del bloque'),'select')
   for(const n of [4,5,6]) add(select,'option',n+' semanas').value=n
   select.value=data.settings.weeks
-  select.onchange=safe(()=>save({settings:{weeks:+select.value}}))
+  select.onchange=safe(()=>save({settings:{...data.settings,weeks:+select.value}}))
   const details=add(review,'details')
   add(details,'summary','Ver resumen del bloque')
   for(const line of summary(data,now).split('\n')) add(details,'p',line)
@@ -368,10 +473,13 @@ for(const name of ['profile','run','sleep']){
   form.onsubmit=safe(async e=>{
     e.preventDefault()
     const values={}
-    for(const [k,v] of new FormData(form)) if(v!=='') values[k]=k==='date'?v:Number(v)
+    for(const [k,v] of new FormData(form)) if(v!=='') values[k]=k==='date'||k==='feel'?v:Number(v)
     if(name==='profile') return save({profile:values})
     if(name==='run') await save({runs:[{id:crypto.randomUUID(),hr:null,...values}]})
-    else await save({nights:[values]})
+    else{
+      if(data.nights.some(n=>n.date===values.date)&&!confirm('¿Sustituir la noche del '+fullDate(values.date)+'?')) return
+      await save({nights:[values]})
+    }
     form.reset()
     form.elements.date.value=day()
   })
@@ -383,10 +491,6 @@ function download(name,value){
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),60000)
 }
-$('diagnostic-copy').onclick=safe(async()=>{
-  await navigator.clipboard.writeText($('diagnostic-text').value)
-  notice('Diagnóstico copiado.')
-})
 function reminder(){
   const now=Date.now()
   const read=k=>Number(localStorage.getItem('entreno.'+k))||null
@@ -457,44 +561,15 @@ for(const type of ['backup','hevy','shortcut']){
     notice('Copia restaurada.')
   })
 }
-function status(){
-  const on=ad.connected()
-  $('ad-status').textContent=busy?'Procesando…':on?'Conectado en modo de lectura.':'Sin conectar.'
-  $('ad-connect').hidden=on
-  $('ad-sync').hidden=$('ad-disconnect').hidden=!on
-  $('ad-connect').disabled=busy||on
-  for(const id of ['sync','disconnect']) $('ad-'+id).disabled=busy||!on
-  $('ad-diagnose').disabled=busy
-}
-async function athlete(action){
-  if(busy) return
-  if(action==='diagnose'&&!ad.connected())
-    return notice('Primero pulsa «Conectar» e inicia sesión en AthleteData. Sin sesión no hay nada que descargar.',true),$('notice').scrollIntoView({block:'nearest'})
-  busy=true
-  status()
-  try{
-    if(action==='connect') return await ad.connect()
-    if(action==='disconnect'){await ad.disconnect();return notice('Has desconectado AthleteData.')}
-    if(action==='diagnose'){
-      notice('Generando el diagnóstico. Puede tardar un par de minutos.')
-      const report=JSON.stringify(await ad.download(true),null,2)
-      $('diagnostic-text').value=report
-      $('diagnostic-box').hidden=false
-      download('diagnostico',report)
-      return notice('Diagnóstico listo. Si no se ha descargado, cópialo del cuadro. Puede contener datos de salud.')
-    }
-    const {patch,warning}=await ad.download()
-    await save(patch,warning||'Sincronización completada.')
-  }finally{busy=false;status()}
-}
-for(const action of ['connect','disconnect','diagnose','sync']) $('ad-'+action).onclick=safe(()=>athlete(action))
+try{localStorage.removeItem('athlete')}catch{}
+try{sessionStorage.removeItem('pending')}catch{}
 await safe(async()=>{
   store=await openStore()
   data=await store.read()
   fillForms()
   render()
-  status()
-  screen.resume()
+  const resumed=screen.resume()
+  if(resumed) choose(resumed)
   let renderedDay=day()
   document.addEventListener('visibilitychange',()=>{
     if(!document.hidden) reminder()
@@ -507,7 +582,5 @@ await safe(async()=>{
       render()
     }
   })
-  try{await ad.callback()}finally{status()}
-  if(ad.connected()) await athlete('sync')
 })()
 if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>notice('No se pudo activar el modo sin conexión.'))

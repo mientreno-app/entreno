@@ -5,7 +5,7 @@ export function sessions(data){
   const exerciseKey=(w,e)=>w.date+':'+(identify(e.name)?.id??'libre:'+e.name.trim().toLowerCase())
   const local=new Set()
   for(const w of data.workouts) if(w.id.startsWith('app-')){
-    for(const e of w.exercises) local.add(exerciseKey(w,e))
+    for(const e of w.exercises) if(e.sets.length) local.add(exerciseKey(w,e))
   }
   return data.workouts.flatMap(w=>{
     if(!w.id.startsWith('hevy-')) return [w]
@@ -13,7 +13,7 @@ export function sessions(data){
     return exercises.length?[{...w,exercises}]:[]
   })
 }
-export function history(data,id,today=day(),name){
+export function history(data,id,today=day(),name,includeStops=false){
   const out=[]
   for(const w of sessions(data)){
     if(w.date>today) continue
@@ -24,17 +24,18 @@ export function history(data,id,today=day(),name){
       const unit=skills[id]?.unit==='s'?'seconds':'reps'
       const measured=sets.filter(s=>Number.isFinite(s[unit]))
       const values=measured.map(s=>s[unit]),weights=measured.map(s=>s.kg)
-      if(values.length) out.push({date:w.date,level:match?.level,values,weights,min:Math.min(...values),best:Math.max(...values)})
+      if(values.length||includeStops&&e.pain) out.push({...(includeStops?{pain:e.pain,target:e.target}:{}),...(e.soft||e.pain?{soft:true}:{}),date:w.date,level:match?.level,values,weights,min:Math.min(...values),best:Math.max(...values)})
     }
   }
   return out
 }
 export function recovery(data,now=new Date()){
+  if(deload(data,now).active) return {reason:'Semana de descarga',good:false}
   const nights=new Map(data.nights.map(n=>[n.date,classify(n.hours)]))
   const end=nights.has(day(now))?0:-1
   const recent=[0,1,2].map(i=>nights.get(day(now,end-i)))
   const falling=Object.keys(library).some(id=>{
-    const a=history(data,id,day(now)).filter(x=>x.date>=day(now,-28)).slice(-3)
+    const a=history(data,id,day(now)).filter(x=>!x.soft&&x.date>=day(now,-28)).slice(-3)
     return a.length===3&&a.every(x=>x.level===a[0].level)&&a[0].best>a[1].best&&a[1].best>a[2].best
   })
   const reason=recent.every(q=>q==='mala')?'Tres noches malas seguidas':falling?'Las marcas han bajado en dos sesiones consecutivas':''
@@ -42,9 +43,11 @@ export function recovery(data,now=new Date()){
 }
 export function recommend(data,id,sets,now=new Date(),rest=recovery(data,now)){
   const {variants,range:[lo,hi]}=library[id]
-  const entries=history(data,id,day(now)).filter(x=>!data.tests.date||x.date>=data.tests.date)
+  const today=day(now),tests=data.tests.date>today?{}:data.tests
+  const all=history(data,id,today,undefined,true)
+  const entries=all.filter(x=>!x.soft&&(!tests.date||x.date>=tests.date))
   const last=entries.at(-1)
-  let level=last?.level??initial(id,data.tests),target=lo
+  let level=last?.level??initial(id,tests),target=lo
   let reason=last?'Intenta completar todas las series.':'Empieza con pocas repeticiones y cuida la postura.'
   if(rest.reason){
     sets=Math.ceil(sets*0.6)
@@ -75,23 +78,35 @@ export function recommend(data,id,sets,now=new Date(),rest=recovery(data,now)){
       }
     }
   }
+  const latest=all.at(-1)
+  const pain=all.findLast(x=>x.pain&&x.date>=day(now,-13))
+  if(latest?.soft||pain){
+    const limit=x=>Math.min(x.target??Infinity,x.min)
+    level=Math.min(level,latest.level,pain?.level??Infinity)
+    target=Math.min(target,limit(latest))
+    if(pain){
+      const previous=all.findLast(x=>x.values.length)
+      target=Math.max(1,Math.min(target,limit(pain),previous?.min??Infinity)-1)
+      reason='Has tenido dolor en este ejercicio. Haz menos '+(skills[id]?.unit==='s'?'segundos':'repeticiones')+' y para si vuelve a doler.'
+    }else reason='Repite como máximo la intensidad de la última sesión.'
+    if(rest.reason) reason+=' '+rest.reason+'. Hoy harás menos series.'
+  }
   return {level,sets,target,reason,name:variants[level][0]}
 }
-export function longRun(data,now=new Date()){
-  const recent=data.runs.filter(r=>r.date>=day(now,-7)&&r.date<day(now))
-  const baseline=Math.max(data.tests.km||0,...data.runs.filter(r=>r.date>=day(now,-14)&&r.date<day(now)).map(r=>r.km))
-  const longest=Math.max(0,...recent.map(r=>r.km))
-  const previous=Math.min(10,baseline)
-  const rest=recovery(data,now)
-  if(rest.reason) return {km:previous*0.8,reason:rest.reason+'. Acorta la salida.'}
-  if(!recent.length||longest<previous||!rest.good||previous>=10) return {km:previous,reason:'Mantén una distancia conocida hasta recuperar bien. El objetivo son 10 km suaves.'}
-  return {km:Math.min(10,previous*1.05),reason:'Tras tres noches buenas, añade hasta un 5 % a la salida más larga de los últimos siete días si fue cómoda.'}
+export function deload(data,now=new Date()){
+  const today=day(now),{deloadUntil,deloadDismissed}=data.settings??{}
+  const active=deloadUntil>=today&&deloadUntil<=day(now,6)
+  const days=new Set()
+  for(const w of data.workouts) if(w.exercises.some(e=>e.soft||e.pain)) days.add(w.date)
+  for(const r of data.runs??[]) if(r.feel==='dolor') days.add(r.date)
+  const count=[...days].filter(d=>d>=day(now,-6)&&d<=today).length
+  return {active,offer:!active&&count>=3&&!(deloadDismissed>=day(now,-6)&&deloadDismissed<=today)}
 }
 export function volume(data,now=new Date()){
   const totals={}
   for(const id of Object.keys(library)){
     if(skills[id]) continue
-    const n=history(data,id,day(now)).filter(x=>x.date>=day(now,-6)).reduce((a,x)=>a+x.values.length,0)
+    const n=history(data,id,day(now)).filter(x=>!x.soft&&x.date>=day(now,-6)).reduce((a,x)=>a+x.values.length,0)
     for(const m of library[id].muscles) totals[m]=(totals[m]||0)+n
   }
   return totals

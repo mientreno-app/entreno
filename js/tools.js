@@ -24,18 +24,19 @@ export function beep(double=false,onlyIfRunning=false){
   }
 }
 
-export function exerciseTools($){
+export function exerciseTools($,isPast){
   const screen=$('workout')
+  const needsWake=()=>!document.hidden&&(!$('warmup-screen').hidden||!screen.hidden&&!isPast())
   let lock,pending=false
   async function wake(){
-    if(screen.hidden||document.hidden){
+    if(!needsWake()){
       lock?.release().catch(()=>{})
       lock=null
     }else if(!pending&&!lock&&navigator.wakeLock){
       pending=true
       try{
         const token=await navigator.wakeLock.request('screen')
-        if(screen.hidden||document.hidden) await token.release()
+        if(!needsWake()) await token.release()
         else{
           lock=token
           token.onrelease=()=>{if(lock===token) lock=null}
