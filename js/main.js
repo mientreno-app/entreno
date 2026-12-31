@@ -1,3 +1,4 @@
+import {calendar,shiftWeek,fullDate,series} from './days.js'
 import {day,classify,labels} from './sleep.js'
 import {renderStats} from './stats.js'
 import {due,exportCopy} from './reminder.js'
@@ -5,7 +6,7 @@ import {openStore,backup,restore} from './store.js'
 import {parseHevy} from './import-hevy.js'
 import {parseShortcut} from './import-shortcut.js'
 import * as ad from './athletedata.js'
-import {library,skills,week} from './plan.js'
+import {library,skills,week,identify} from './plan.js'
 import {weightInput,workoutScreen,displayName,levelNames} from './workout.js'
 import {sessions,recommend,history,volume,longRun,summary,recovery} from './progression.js'
 
@@ -75,38 +76,78 @@ $('repeat-test').onclick=safe(async()=>{
   screen.test()
 })
 for(const kind of ['sleep','run']) $('log-'+kind).onclick=()=>{
+  const {date}=selection.read()
   tabs.find(tab=>tab.dataset.view==='datos').click()
   const box=$(kind+'-box')
   box.open=true
-  $(kind+'-form').elements.date.value=day()
+  $(kind+'-form').elements.date.value=date
   box.scrollIntoView({block:'start'})
 }
 const titles=['Descanso','Pecho, hombros y brazos','Espalda y brazos','Piernas y abdomen','Descanso','Tren superior','Carrera suave']
+const selection=calendar()
+function choose(date){
+  selection.select(date)
+  today(new Date())
+}
+$('week-prev').onclick=()=>choose(shiftWeek(selection.read().date,-1))
+$('week-next').onclick=()=>choose(shiftWeek(selection.read().date,1))
+$('back-today').onclick=()=>{
+  choose(day())
+  $('week-strip').querySelector('[aria-pressed="true"]').focus()
+}
+function renderWeek(view,done,current){
+  $('day-title').textContent=view.title
+  $('subtitle').textContent=fullDate(view.date)
+  $('week-label').textContent=view.label
+  $('back-today').hidden=view.isToday
+  const strip=$('week-strip')
+  view.days.forEach((date,j)=>{
+    const li=strip.children[j]??add(strip,'li')
+    const button=li.firstElementChild??add(li,'button','LMXJVSD'[j])
+    const number=button.firstElementChild??add(button,'strong')
+    number.textContent=Number(date.slice(-2))
+    const i=(j+1)%7,training=week[i][1].length||i===6
+    const completed=date<=current&&done.has(date)
+    li.className=completed?'done':training?'train':'restday'
+    const state=completed?'actividad registrada':!training?'descanso':
+      date<current?'sin actividad registrada':'entreno previsto'
+    button.setAttribute('aria-label',fullDate(date)+', '+state)
+    button.setAttribute('aria-pressed',String(date===view.date))
+    if(date===current) button.setAttribute('aria-current','date')
+    else button.removeAttribute('aria-current')
+    button.onclick=()=>choose(date)
+  })
+}
+const generic={push:'Flexiones',dip:'Fondos',pike:'Flexiones pica',pull:'Dominadas',row:'Remo',
+  leg:'Sentadilla a una pierna',split:'Zancadas',curl:'Curl de piernas',hinge:'Peso muerto rumano',abs:'Elevaciones de piernas'}
 function today(now){
+  const current=day(now),view=selection.read(current)
+  const {date,weekday:i,isToday,future}=view
   reminder()
-  const date=day(now),i=now.getDay(),offset=(i+6)%7
-  const strip=clear('week-strip')
-  const done=new Set([...data.workouts,...data.runs].map(x=>x.date))
-  for(let j=0;j<7;j++){
-    const d=day(now,j-offset),weekday=(j+1)%7
-    const training=week[weekday][1].length||weekday===6
-    const li=add(strip,'li','LMXJVSD'[j],done.has(d)?'done':training?'train':'restday')
-    add(li,'strong',Number(d.slice(-2)))
-    if(d===date) li.setAttribute('aria-current','date')
-  }
+  const all=sessions(data),saved=all.filter(w=>w.date===date)
+  renderWeek(view,new Set([...all,...data.runs].map(x=>x.date)),current)
   const night=data.nights.find(n=>n.date===date),quality=classify(night?.hours)
+  $('sleep-card').hidden=future
+  $('log-sleep').hidden=future||!!night
   $('sleep-card').dataset.quality=quality
   $('sleep-title').textContent=night?labels[quality]:'Sueño'
-  $('sleep-text').textContent=night?fmt(night.hours)+' h':'Sin apuntar hoy'
-  const [,items,run]=week[i],rest=recovery(data,now)
-  const list=clear('today-list'),start=$('start-workout'),testing=!data.tests.date
-  $('run-card').hidden=testing||!(i===6||run&&!rest.reason)
-  if(i===6){
+  $('sleep-text').textContent=night?fmt(night.hours)+' h':isToday?'Sin apuntar hoy':'Sin apuntar'
+  const [,items,run]=week[i],rest=isToday?recovery(data,now):null
+  const list=clear('today-list'),start=$('start-workout'),testing=isToday&&!data.tests.date
+  const runs=data.runs.filter(r=>r.date===date)
+  const plannedRun=i===6?'Tirada larga a ritmo suave':run
+  $('run-card').hidden=testing||!(future?plannedRun:runs.length||i===6||run&&!rest?.reason)
+  $('log-run').hidden=future||!!runs.length
+  if(!future&&runs.length){
+    $('run-text').textContent=runs.map(r=>fmt(r.km)+' km · '+fmt(r.minutes)+' min').join(' / ')
+  }else if(isToday&&!testing&&i===6){
     const {km,reason}=longRun(data,now)
     $('run-text').textContent=km?'Hasta '+fmt(km)+' km a ritmo suave. '+reason:'Corre a un ritmo que te permita hablar.'
-  }else $('run-text').textContent=run||''
-  list.hidden=testing||!items.length
-  start.hidden=!testing&&!items.length
+  }else $('run-text').textContent=plannedRun?(date<current?'Sin apuntar. Tocaba: ':'')+plannedRun:''
+  list.hidden=testing
+  start.className='primary big'
+  start.hidden=!isToday||(!testing&&!items.length)
+  start.onclick=null
   $('today-kicker').textContent=testing?'Prueba de nivel':items.length?'Fuerza':'Hoy'
   if(testing){
     $('today-title').textContent='Primero mido tu nivel'
@@ -115,7 +156,38 @@ function today(now){
     start.onclick=safe(screen.test)
     return
   }
-  const plan=items.map(([id,n])=>({id,...recommend(data,id,n,now,rest)}))
+  if(!future&&saved.length){
+    $('today-kicker').textContent='Fuerza'
+    $('today-title').textContent='Entreno hecho'
+    $('today-info').textContent=''
+    for(const w of saved){
+      const header=add(list,'li')
+      add(header,'strong',w.title||'Entreno')
+      const button=add(header,'button','Corregir','soft')
+      // Editar el registro completo conserva los ejercicios que sessions() oculta.
+      button.onclick=()=>editWorkout(data.workouts.find(x=>x.id===w.id),button)
+      for(const e of w.exercises) add(add(add(list,'li'),'div',displayName({...identify(e.name),name:e.name})),'span',series(e.sets))
+    }
+    if(isToday&&items.length){
+      start.className='soft big'
+      start.textContent='Entrenar otra vez'
+      start.onclick=safe(()=>screen.start(titles[i],makePlan()))
+    }
+    return
+  }
+  if(!isToday){
+    $('today-kicker').textContent=items.length?'Fuerza':'Plan'
+    $('today-title').textContent=future?titles[i]:'No apuntaste entreno'
+    $('today-info').textContent=future?'Previsto. Las series pueden cambiar según tus marcas y tu sueño.':'Tocaba: '+titles[i]
+    list.hidden=!items.length
+    for(const [id] of items) add(list,'li',skills[id]?.name??generic[id])
+    return
+  }
+  function makePlan(){
+    return items.map(([id,n])=>({id,...recommend(data,id,n,now,rest)}))
+  }
+  list.hidden=!items.length
+  const plan=makePlan()
   const seconds=plan.reduce((sum,e)=>sum+e.sets*(40+library[e.id].rest)-library[e.id].rest,300)
   $('today-title').textContent=titles[i]
   $('today-info').textContent=items.length?plan.length+' ejercicios · Unos '+Math.round(seconds/60)+' min':
@@ -149,12 +221,14 @@ function renderHistory(){
 function editWorkout(w,trigger){
   const editor=$('editor'),list=clear('editor-list')
   const background=[document.querySelector('main'),document.querySelector('.tabs')]
-  const position=[...$('history').children].indexOf(trigger.parentElement)
+  const origin=trigger.closest('ul,ol')
+  const position=[...origin.querySelectorAll('button')].indexOf(trigger)
   function close(){
     editor.hidden=true
     for(const node of background) node.inert=false
-    const buttons=$('history').querySelectorAll('button')
-    const target=buttons[position]??buttons[buttons.length-1]??tabs.find(t=>t.dataset.view==='progreso')
+    const buttons=origin.querySelectorAll('button')
+    const target=buttons[position]??buttons[buttons.length-1]??
+      (origin===$('today-list')?$('week-strip').querySelector('[aria-pressed="true"]'):tabs.find(t=>t.dataset.view==='progreso'))
     target.focus()
   }
   $('editor-date').textContent=workoutLabel(w)
@@ -275,7 +349,6 @@ function progress(now){
 const guidance=add($('profile-form'),'p','','muted')
 function render(){
   const now=new Date()
-  $('subtitle').textContent=now.toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'})
   today(now)
   progress(now)
   const {age,height,weight}=data.profile
@@ -318,7 +391,7 @@ function reminder(){
   const now=Date.now()
   const read=k=>Number(localStorage.getItem('entreno.'+k))||null
   if(!read('inicio')) localStorage.setItem('entreno.inicio',now)
-  $('backup-card').hidden=!due(data,now,read('inicio'),read('copia'),read('aplazada'))
+  $('backup-card').hidden=!selection.read().isToday||!due(data,now,read('inicio'),read('copia'),read('aplazada'))
 }
 $('backup-later').onclick=safe(()=>{
   localStorage.setItem('entreno.aplazada',Date.now())
@@ -426,8 +499,11 @@ await safe(async()=>{
   document.addEventListener('visibilitychange',()=>{
     if(!document.hidden) reminder()
     if(!document.hidden&&renderedDay!==day()){
+      for(const kind of ['run','sleep']){
+        const input=$(kind+'-form').elements.date
+        if(input.value===renderedDay) input.value=day()
+      }
       renderedDay=day()
-      for(const kind of ['run','sleep']) $(kind+'-form').elements.date.value=day()
       render()
     }
   })

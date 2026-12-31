@@ -21,10 +21,16 @@
     <section id="view-hoy" class="view">
       <header class="head">
         <p id="subtitle" class="muted"></p>
-        <h1>Hoy</h1>
+        <h1 id="day-title">Hoy</h1>
       </header>
 
-      <ol id="week-strip" class="week" aria-label="Tu semana"></ol>
+      <div class="week-nav">
+        <button type="button" id="week-prev" class="soft" aria-label="Semana anterior">‹</button>
+        <strong id="week-label" aria-live="polite"></strong>
+        <button type="button" id="week-next" class="soft" aria-label="Semana siguiente">›</button>
+      </div>
+      <ol id="week-strip" class="week" aria-label="Elige un día"></ol>
+      <button type="button" id="back-today" class="link accent wide" hidden>Volver a hoy</button>
 
       <article id="backup-card" class="card reminder" hidden>
         <h3>Guarda una copia</h3>
