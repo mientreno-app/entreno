@@ -98,7 +98,8 @@ async function client(){
   let version='2025-06-18',session,sequence=0
   async function rpc(method,params={},notification=false){
     const id=notification?undefined:++sequence
-    const headers={'Content-Type':'application/json',Accept:'application/json, text/event-stream','MCP-Protocol-Version':version}
+    // El CORS de AthleteData no admite la cabecera MCP-Protocol-Version: enviarla bloquea la petición.
+    const headers={'Content-Type':'application/json',Accept:'application/json, text/event-stream'}
     if(session) headers['Mcp-Session-Id']=session
     const send=async force=>{
       headers.Authorization='Bearer '+await access(force)
@@ -131,6 +132,9 @@ async function client(){
     return rpc('tools/call',{name:tool.name,arguments:{}})
   }}
 }
+// La app solo pide lo que usa: entrenos de Hevy y carreras y sueño de Salud.
+const wanted=['hevy_get_workouts','apple_health_get_workouts','apple_health_get_sleep']
+const noPlan=response=>response.content?.some(c=>/needs an active athletedata plan/i.test(c.text||''))
 export function eligible(t){
   const schema=t.inputSchema
   return t.annotations?.readOnlyHint===true && t.annotations?.destructiveHint!==true &&
@@ -169,9 +173,12 @@ function redact(value){
 export async function download(diagnostic=false){
   const {tools,call}=await client()
   const samples=[],unknown=[],patch={runs:[],nights:[],workouts:[]}
-  for(const tool of tools.filter(eligible)){
+  let inactive=false
+  const usable=tools.filter(t=>eligible(t)&&(wanted.includes(t.name)||!tools.some(x=>wanted.includes(x.name))))
+  for(const tool of usable){
     try{
       const response=await call(tool)
+      if(noPlan(response)) inactive=true
       if(diagnostic){
         samples.push({name:tool.name,sample:JSON.stringify(redact(response)).slice(0,3500)})
         continue
@@ -183,7 +190,7 @@ export async function download(diagnostic=false){
     }catch{unknown.push(tool.name)}
   }
   if(diagnostic) return redact({tools,samples,unknown})
-  const warning=unknown.length?'No se pudo leer o reconocer la respuesta de '+unknown.join(', ')+'. Descarga el diagnóstico.':
+  const warning=inactive?'Tu cuenta de AthleteData no tiene ningún plan activo. Activa la prueba de 7 días en athletedata.health, en Billing, y vuelve a sincronizar.':unknown.length?'No se pudo leer o reconocer la respuesta de '+unknown.join(', ')+'. Descarga el diagnóstico.':
     !tools.some(eligible)?'No hay herramientas de lectura compatibles sin parámetros. Descarga el diagnóstico.':''
   return {patch,warning}
 }
