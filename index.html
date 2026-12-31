@@ -77,6 +77,25 @@
         <div class="stat"><strong id="stat-sleep">—</strong><span>horas de sueño</span></div>
       </div>
       <div class="card">
+        <h2>Tu calendario</h2>
+        <div class="week-nav">
+          <button type="button" id="month-prev" class="soft" aria-label="Mes anterior">‹</button>
+          <strong id="month-label" aria-live="polite"></strong>
+          <button type="button" id="month-next" class="soft" aria-label="Mes siguiente">›</button>
+        </div>
+        <p id="month-summary" class="month-summary"></p>
+        <div class="month-head" aria-hidden="true"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+        <div id="month-grid" class="month"></div>
+        <ul class="legend">
+          <li><i class="full">✓</i> Cumplido</li>
+          <li><i class="part">½</i> A medias</li>
+          <li><i class="miss">✕</i> Sin hacer</li>
+          <li><i class="extra">+</i> Extra</li>
+        </ul>
+        <p class="muted">Toca un día para ver el detalle.</p>
+      </div>
+
+      <div class="card">
         <h2>Tu evolución</h2>
         <label for="chart-pick" class="hidden-label">Qué quieres ver</label>
         <select id="chart-pick"></select>

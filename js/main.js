@@ -1,4 +1,5 @@
 import {calendar,shiftWeek,fullDate,series} from './days.js'
+import {monthCalendar} from './compliance.js'
 import {day,classify,labels} from './sleep.js'
 import {renderStats} from './stats.js'
 import {due,exportCopy} from './reminder.js'
@@ -103,6 +104,12 @@ for(const kind of ['sleep','run']) $('log-'+kind).onclick=()=>{
 }
 const titles=['Descanso','Pecho, hombros y brazos','Espalda y brazos','Piernas y abdomen','Descanso','Tren superior','Tirada larga']
 const selection=calendar()
+const renderMonth=monthCalendar($,add,clear,date=>{
+  selection.select(date)
+  tabs.find(tab=>tab.dataset.view==='hoy').click()
+  $('day-title').tabIndex=-1
+  $('day-title').focus()
+})
 function choose(date){
   selection.select(date)
   today(new Date())
@@ -391,6 +398,7 @@ function longText({km,reason}){
   return (km?'Hasta '+fmt(km)+' km':'Corre suave')+' a ritmo de conversación. '+reason
 }
 function progress(now){
+  renderMonth(data,now)
   const plan=runPlan(data,now),box=clear('run-plan')
   add(box,'h3','Objetivo: '+fmt(plan.phase)+' km cómodos · Semana '+plan.week)
   add(box,'p','Tirada del sábado: '+longText(plan))
