@@ -94,7 +94,7 @@ th { color: var(--muted); }
 .progress { height: 6px; background: var(--line); }
 .progress span { display: block; height: 100%; background: var(--blue); transition: width .25s; }
 .screen-body { flex: 1; overflow-y: auto; width: 100%; max-width: 560px; margin: 0 auto; padding: 14px 16px; text-align: center; }
-.figure { width: 150px; height: 150px; color: var(--blue); background: var(--blue-soft); border-radius: 50%; padding: 18px; }
+.figure { width: 100px; height: 100px; color: var(--blue); background: var(--blue-soft); border-radius: 50%; padding: 12px; }
 .goal { font-size: 1.35rem; font-weight: 700; color: var(--blue); }
 .how { color: var(--muted); margin-bottom: 16px; }
 .set-row { display: grid; grid-template-columns: 34px 1fr 68px 68px 52px; gap: 6px; align-items: center; padding: 6px 4px; border-radius: 10px; }
@@ -120,6 +120,22 @@ th { color: var(--muted); }
 .edit-set > span { padding-bottom: 14px; color: var(--muted); }
 .edit-set label { margin-top: 6px; }
 .edit-set button { padding: 0; min-height: 50px; }
+
+.pair.tools { margin: 0 0 14px; }
+.record { background: #fff4d6; border-radius: 12px; padding: 10px; font-weight: 700; }
+.reminder { border: 2px solid var(--blue); }
+.reminder .foot-row { margin-top: 10px; }
+.video { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 12px; overflow: hidden; }
+.video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.soft-link { display: block; padding: 14px; border-radius: 12px; background: var(--blue-soft); color: var(--blue); font-weight: 600; text-decoration: none; margin-top: 10px; }
+.watch p { font-size: 1.3rem; margin-top: 30px; }
+.watch strong { display: block; font-size: 7rem; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--blue); }
+.chart svg { display: block; width: 100%; height: auto; margin-top: 12px; }
+.chart text { fill: var(--muted); font-size: 11px; }
+.chart .gridline { stroke: var(--line); stroke-width: 1; }
+.chart .series { fill: none; stroke: var(--blue); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.chart .point { fill: var(--blue); }
+.hidden-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .tabs { position: fixed; inset: auto 0 0 0; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
 .tabs button { background: none; border-radius: 0; color: var(--muted); font-size: .78rem; padding: 8px 0; }

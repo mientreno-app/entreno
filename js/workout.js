@@ -2,6 +2,8 @@ import {day} from './sleep.js'
 import {library,skills} from './plan.js'
 import {history,recommend,recovery} from './progression.js'
 import {how} from './guide.js'
+import {exerciseTools,enableSound,beep} from './tools.js'
+import {collect,bestKey,beats,mark} from './stats.js'
 
 export const levelNames={
   planche:['Pies apoyados, hombros hacia delante','Rodillas al pecho','Rodillas separadas del pecho','Piernas abiertas','Piernas juntas y estiradas'],
@@ -38,6 +40,8 @@ function prepare(e){
   return {...e,rows:Array.from({length:e.sets},()=>({value:e.target,ok:false}))}
 }
 export function workoutScreen({$,add,clear,safe,save,getData}){
+  const tools=exerciseTools($)
+  let bests
   let draft,timer,saving=false
   const screen=$('workout'),next=$('next-exercise'),prev=$('prev-exercise')
   const finish=$('workout-finish'),close=$('workout-close')
@@ -65,6 +69,7 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
   function hide(){
     clearInterval(timer)
     $('rest').hidden=screen.hidden=true
+    tools.wake()
     document.querySelector('.tabs').hidden=false
     document.querySelector('main').inert=false
     draft=null
@@ -102,6 +107,7 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
     input.inputMode=run?'decimal':'numeric'
     if(run) input.max=30
     input.value=tests[id]??''
+    tools.setup(id,skill?.name||titles[id],skill?.goal,timed(id)?seconds=>{input.value=seconds}:null)
     async function advance(skip){
       if(!skip&&!input.reportValidity()) return
       if(skip&&!confirm('¿Quieres saltar esta prueba? Apuntaré un cero.')) return
@@ -127,8 +133,13 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
     if(!draft?.until) return
     const left=Math.ceil((draft.until-Date.now())/1000)
     if(left<=0){
+      if(document.hidden) return
+      const recent=Date.now()-draft.until<=3000
       stop()
-      navigator.vibrate?.(200)
+      if(recent){
+        beep(true,true)
+        navigator.vibrate?.(200)
+      }
       return
     }
     $('rest').hidden=false
@@ -202,6 +213,7 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
     const reason=entries.length||e.reason.includes('menos series')?e.reason:''
     show(false,index,items.length,id,displayName(e),goal,[how[id],reason].join(' ').trim())
     $('set-unit').textContent=timed(id)?'Segs':'Reps'
+    const controls=[]
     function row(state,i){
       const line=add($('set-rows'),'div',undefined,'set-row')
       add(line,'span',i+1)
@@ -216,7 +228,7 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
       }
       const input=add(line,'input')
       input.type='number'
-      input.min=1
+      input.min=timed(id)?0:1
       input.max=86400
       input.required=true
       input.inputMode='numeric'
@@ -241,13 +253,34 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
         state.ok=!state.ok
         update()
         if(state.ok){
+          enableSound()
           draft.until=Date.now()+(library[id]?.rest??90)*1000
           persist()
           countdown()
+          const key=bestKey(e)
+          if(beats(state,bests.get(key))){
+            bests.set(key,{...state})
+            $('record-banner').textContent='Nuevo récord: '+mark({...state,unit:timed(id)?'segundos':'repeticiones'})
+            $('record-banner').hidden=false
+            beep()
+            navigator.vibrate?.(80)
+          }
         }else stop()
       }
+      controls.push({input,button})
     }
     rows.forEach(row)
+    tools.setup(id,displayName(e),target,timed(id)?seconds=>{
+      let i=rows.findIndex(r=>!r.ok)
+      if(i<0){
+        $('add-set').click()
+        i=rows.length-1
+      }
+      const {input,button}=controls[i]
+      input.value=seconds
+      input.oninput()
+      button.click()
+    }:null)
     $('add-set').onclick=()=>{
       rows.push({value:target,ok:false})
       row(rows.at(-1),rows.length-1)
@@ -263,6 +296,11 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
     next.onclick=index===items.length-1?finish.onclick:()=>move(1)
   }
   function open(){
+    bests=collect(getData()).bests
+    for(const item of draft.items) for(const row of item.rows){
+      const key=bestKey(item)
+      if(row.ok&&beats(row,bests.get(key))) bests.set(key,{...row})
+    }
     finish.onclick=action(async()=>{
       const workout=record(draft)
       if(!workout.exercises.length){

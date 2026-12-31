@@ -1,4 +1,6 @@
 import {day,classify,labels} from './sleep.js'
+import {renderStats} from './stats.js'
+import {due,exportCopy} from './reminder.js'
 import {openStore,backup,restore} from './store.js'
 import {parseHevy} from './import-hevy.js'
 import {parseShortcut} from './import-shortcut.js'
@@ -81,6 +83,7 @@ for(const kind of ['sleep','run']) $('log-'+kind).onclick=()=>{
 }
 const titles=['Descanso','Pecho, hombros y brazos','Espalda y brazos','Piernas y abdomen','Descanso','Tren superior','Carrera suave']
 function today(now){
+  reminder()
   const date=day(now),i=now.getDay(),offset=(i+6)%7
   const strip=clear('week-strip')
   const done=new Set([...data.workouts,...data.runs].map(x=>x.date))
@@ -216,6 +219,7 @@ function editWorkout(w,trigger){
   $('editor-close').focus()
 }
 function progress(now){
+  renderStats(data,$,add,clear)
   renderHistory()
   const ladders=clear('ladders'),records=[],rest=recovery(data,now)
   for(const [id,s] of Object.entries(skills)){
@@ -310,7 +314,24 @@ $('diagnostic-copy').onclick=safe(async()=>{
   await navigator.clipboard.writeText($('diagnostic-text').value)
   notice('Diagnóstico copiado.')
 })
-$('backup-export').onclick=safe(()=>download('copia-entreno',backup(data)))
+function reminder(){
+  const now=Date.now()
+  const read=k=>Number(localStorage.getItem('entreno.'+k))||null
+  if(!read('inicio')) localStorage.setItem('entreno.inicio',now)
+  $('backup-card').hidden=!due(data,now,read('inicio'),read('copia'),read('aplazada'))
+}
+$('backup-later').onclick=safe(()=>{
+  localStorage.setItem('entreno.aplazada',Date.now())
+  reminder()
+})
+$('backup-now').onclick=$('backup-export').onclick=safe(async()=>{
+  const value=backup(data)
+  const file=new File([value],'copia-entreno-'+day()+'.json',{type:'application/json'})
+  if(await exportCopy(navigator,file,()=>download('copia-entreno',value))){
+    localStorage.setItem('entreno.copia',Date.now())
+    reminder()
+  }
+})
 $('copy-summary').onclick=safe(async()=>{
   try{await navigator.clipboard.writeText(summary(data));notice('Resumen copiado.')}
   catch{prompt('Copia el resumen del bloque.',summary(data))}
@@ -403,6 +424,7 @@ await safe(async()=>{
   screen.resume()
   let renderedDay=day()
   document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden) reminder()
     if(!document.hidden&&renderedDay!==day()){
       renderedDay=day()
       for(const kind of ['run','sleep']) $(kind+'-form').elements.date.value=day()

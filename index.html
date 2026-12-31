@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://mcp.athletedata.health https://www.athletedata.health; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://mcp.athletedata.health https://www.athletedata.health; object-src 'none'; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -25,6 +25,12 @@
       </header>
 
       <ol id="week-strip" class="week" aria-label="Tu semana"></ol>
+
+      <article id="backup-card" class="card reminder" hidden>
+        <h3>Guarda una copia</h3>
+        <p class="muted">Hace más de una semana que no guardas tus datos.</p>
+        <div class="foot-row"><button type="button" id="backup-later" class="soft">Más tarde</button><button type="button" id="backup-now" class="primary">Guardar copia</button></div>
+      </article>
 
       <article id="today-card" class="card today">
         <p id="today-kicker" class="kicker"></p>
@@ -55,6 +61,14 @@
         <div class="stat"><strong id="stat-km">0</strong><span>km corridos</span></div>
         <div class="stat"><strong id="stat-sleep">—</strong><span>horas de sueño</span></div>
       </div>
+      <div class="card">
+        <h2>Tu evolución</h2>
+        <label for="chart-pick" class="hidden-label">Qué quieres ver</label>
+        <select id="chart-pick"></select>
+        <div id="chart" class="chart"></div>
+        <p id="chart-note" class="muted"></p>
+      </div>
+      <div class="card"><h2>Récords</h2><ul id="record-list" class="list"></ul></div>
       <div class="card"><h2>Tus 3 retos</h2><div id="ladders"></div></div>
       <div class="card"><h2>Qué toca mejorar</h2><div id="review"></div></div>
       <div class="card"><h2>Tus entrenos</h2><ul id="history" class="list"></ul></div>
@@ -86,6 +100,12 @@
         <button type="button" id="ad-sync" class="primary wide" disabled>Traer mis datos</button>
         <button type="button" id="ad-disconnect" class="link" disabled>Desconectar</button>
       </details>
+
+      <div class="card">
+        <h2>Pitido de descanso</h2>
+        <p class="muted">Suena con la app abierta. Si no lo oyes, quita el modo silencio y sube el volumen.</p>
+        <button type="button" id="beep-test" class="soft wide">Probar pitido</button>
+      </div>
 
       <details class="card" id="run-box">
         <summary>Apuntar una carrera</summary>
@@ -152,6 +172,11 @@
       <h2 id="workout-name"></h2>
       <p id="workout-goal" class="goal"></p>
       <p id="workout-how" class="how"></p>
+      <div class="pair tools">
+        <button type="button" id="video-btn" class="soft">▶ Ver vídeo</button>
+        <button type="button" id="watch-btn" class="primary" hidden>Cronómetro</button>
+      </div>
+      <p id="record-banner" class="record" role="status" hidden></p>
 
       <div id="set-head" class="set-row set-head">
         <span>Serie</span><span>Última vez</span><span>Kg</span><span id="set-unit">Reps</span><span>Hecha</span>
@@ -204,6 +229,35 @@
       <div id="editor-list"></div>
       <button type="button" id="editor-delete" class="link danger wide">Borrar este entreno</button>
     </div>
+  </section>
+
+  <!-- VÍDEO -->
+  <section id="video-screen" class="screen top-screen" hidden role="dialog" aria-modal="true" aria-labelledby="video-title">
+    <header class="screen-top">
+      <button type="button" id="video-close" class="link accent">Volver</button>
+      <strong id="video-title"></strong>
+      <span class="spacer"></span>
+    </header>
+    <div class="screen-body">
+      <div id="video-frame" class="video"></div>
+      <p class="muted">Necesita internet. Los vídeos son de YouTube y casi todos están en inglés.</p>
+      <a id="video-link" class="soft-link" target="_blank" rel="noopener">Abrir en YouTube</a>
+    </div>
+  </section>
+
+  <!-- CRONÓMETRO -->
+  <section id="watch-screen" class="screen top-screen" hidden role="dialog" aria-modal="true" aria-labelledby="watch-label">
+    <header class="screen-top">
+      <button type="button" id="watch-cancel" class="link">Cancelar</button>
+      <strong id="watch-title"></strong>
+      <span class="spacer"></span>
+    </header>
+    <div class="screen-body watch">
+      <p id="watch-label" role="status">Prepárate</p>
+      <strong id="watch-time">3</strong>
+      <p id="watch-goal" class="muted"></p>
+    </div>
+    <footer class="screen-foot"><button type="button" id="watch-stop" class="primary big">Parar y apuntar</button></footer>
   </section>
 
   <nav class="tabs" aria-label="Secciones">
