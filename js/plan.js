@@ -3,7 +3,7 @@ export const skills={
     purpose:'Empuja las paralelas con los codos extendidos y separa las escápulas para ganar fuerza de hombro.',muscles:['Hombros']},
   front:{name:'Front lever',steps:['Tuck','Advanced tuck','One leg','Straddle','Full'],goal:12,unit:'s',
     purpose:'Mantén la pelvis alineada y tira de la barra con brazos rectos para fortalecer los dorsales.',muscles:['Espalda','Abdomen']},
-  muscle:{name:'Muscle-up',steps:['Transición en anillas bajas','Con goma fuerte','Con goma ligera','Estricto','Estricto con pausa de 2 s'],goal:4,unit:'rep',
+  muscle:{name:'Muscle-up',steps:['Transición en barra baja','Con goma fuerte','Con goma ligera','Estricto','Estricto con pausa de 2 s'],goal:4,unit:'rep',
     purpose:'Practica el paso del tirón al fondo sin balanceo para dominar la transición.',muscles:['Espalda','Tríceps']}
 }
 export const library={}
@@ -11,23 +11,23 @@ function add(id,muscles,purpose,variants,range,rest=120){
   library[id]={muscles,purpose,variants:variants.map(v=>v.split('|')),range,rest}
 }
 add('push',['Pecho','Tríceps'],'Gana fuerza horizontal manteniendo el tronco rígido.',
-  ['Flexión inclinada|Incline Push Up','Flexión|Push Up|Push-up|Push Ups','Flexión declinada|Decline Push Up','Flexión en anillas|Ring Push Up'],[6,12])
+  ['Flexión inclinada|Incline Push Up','Flexión|Push Up|Push-up|Push Ups','Flexión declinada|Decline Push Up','Flexión arquero'],[6,12])
 add('dip',['Pecho','Tríceps'],'Refuerza el empuje vertical con un recorrido que controles.',
-  ['Fondo con goma|Assisted Dip|Chest Dip (Assisted)','Fondo en paralelas|Dip|Chest Dip|Triceps Dip|Dips','Fondo en anillas|Ring Dip'],[5,10],150)
+  ['Fondo con goma|Assisted Dip|Chest Dip (Assisted)','Fondo en paralelas|Dip|Chest Dip|Triceps Dip|Dips','Fondo en barra recta'],[5,10],150)
 add('pike',['Hombros'],'Desarrolla el empuje por encima de la cabeza.',
   ['Flexión pica|Pike Push Up','Pica con pies elevados|Elevated Pike Push Up','Pica profunda en paralelas|Deficit Pike Push Up'],[6,10])
 add('pull',['Espalda','Bíceps'],'Mejora la tracción vertical desde suspensión controlada.',
   ['Dominada con goma|Pull Up (Assisted)|Assisted Pull Up','Dominada|Pull Up|Pull-up|Pull Ups','Dominada al pecho|Chest to Bar Pull Up','Dominada arquero|Archer Pull Up'],[4,8],180)
 add('row',['Espalda','Bíceps'],'Fortalece la retracción escapular sin encoger los hombros.',
-  ['Remo inclinado en anillas|Ring Row','Remo invertido|Inverted Row','Remo con pies elevados|Feet Elevated Inverted Row'],[8,12])
+  ['Australian pull up|Inverted Row|Remo inclinado en anillas|Ring Row','Australian pull up con piernas estiradas|Remo invertido','Australian pull up con pies elevados|Feet Elevated Inverted Row|Remo con pies elevados'],[8,12])
 add('leg',['Cuádriceps','Glúteos'],'Gana fuerza unilateral y estabilidad de rodilla.',
   ['Sentadilla a una pierna asistida|Assisted Pistol Squat','Sentadilla a una pierna|Pistol Squat','Sentadilla a una pierna con pausa|Paused Pistol Squat'],[5,10])
 add('split',['Cuádriceps','Glúteos'],'Suma trabajo de pierna con la pelvis estable.',
   ['Zancada atrás|Reverse Lunge','Sentadilla búlgara|Bulgarian Split Squat','Búlgara con pausa o mochila|Paused Bulgarian Split Squat'],[8,12])
-add('curl',['Isquios'],'Flexiona las rodillas sin dejar caer la cadera para reforzar los isquios.',
-  ['Curl con goma|Band Leg Curl','Curl en anillas|Ring Hamstring Curl','Curl unilateral en anillas|Single Leg Ring Curl'],[8,12])
+add('curl',['Isquios'],'Empuja el banco con los talones y eleva la cadera para reforzar los isquios.',
+  ['Puente de glúteo con talones en el banco','Puente de glúteo con piernas casi estiradas','Puente de glúteo a una pierna con talón en el banco'],[8,12])
 add('hinge',['Isquios','Glúteos'],'Practica la extensión de cadera con la espalda neutra.',
-  ['Peso muerto rumano con goma|Romanian Deadlift (Band)','Rumano unilateral con goma|Single Leg Romanian Deadlift'],[8,12])
+  ['Empuje de cadera con la espalda en el banco','Empuje de cadera a una pierna','Empuje de cadera a una pierna con pausa'],[8,12])
 add('abs',['Abdomen'],'Controla la pelvis sin impulso al elevar las piernas.',
   ['Rodillas colgado|Hanging Knee Raise','Piernas colgado|Hanging Leg Raise','Pies a la barra|Toes to Bar'],[8,15],90)
 for(const [id,s] of Object.entries(skills)){
@@ -38,6 +38,7 @@ const aliases=new Map()
 for(const [id,e] of Object.entries(library)) e.variants.forEach((v,level)=>{
   for(const name of v) aliases.set(normalize(name),{id,level})
 })
+aliases.set(normalize('Muscle-up · Transición en anillas bajas'),{id:'muscle',level:0})
 export const identify=name=>aliases.get(normalize(name))
 export const week=[
   ['Descanso',[]],

@@ -7,7 +7,7 @@ const lower=['pierna','espalda']
 const loads={
   push:[...upper,'pierna'],dip:upper,pike:[...upper,'pierna'],pull:upper,row:[...upper,'pierna'],
   leg:[...lower,'muneca','codo','hombro'],split:lower,curl:[...lower,'hombro'],
-  hinge:[...lower,'muneca','codo','hombro'],abs:[...upper,'pierna'],
+  hinge:[...lower,'hombro'],abs:[...upper,'pierna'],
   planche:[...upper,'pierna'],front:[...upper,'pierna'],muscle:upper
 }
 export function pendingPain(draft,zone,ask){

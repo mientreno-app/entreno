@@ -137,7 +137,7 @@ function renderWeek(view,done,current){
   })
 }
 const generic={push:'Flexiones',dip:'Fondos',pike:'Flexiones pica',pull:'Dominadas',row:'Remo',
-  leg:'Sentadilla a una pierna',split:'Zancadas',curl:'Curl de piernas',hinge:'Peso muerto rumano',abs:'Elevaciones de piernas'}
+  leg:'Sentadilla a una pierna',split:'Zancadas',curl:'Puente de glúteo',hinge:'Empuje de cadera',abs:'Elevaciones de piernas'}
 function dialog(name,trigger){
   const panel=$(name+'-screen'),close=$(name+'-close')
   const background=[document.querySelector('main'),document.querySelector('.tabs')]

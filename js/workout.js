@@ -3,7 +3,7 @@ import {fullDate} from './days.js'
 import {day} from './sleep.js'
 import {library,skills} from './plan.js'
 import {history,recommend,recovery} from './progression.js'
-import {how} from './guide.js'
+import {how,levelHow} from './guide.js'
 import {exerciseTools,enableSound,beep} from './tools.js'
 import {collect,bestKey,beats,mark} from './stats.js'
 
@@ -254,13 +254,13 @@ export function workoutScreen({$,add,clear,safe,save,getData}){
   }
   function exercise(){
     const {index,items}=draft,e=items[index],{id,level,target,rows}=e
-    const single=['leg','split'].includes(id)||id==='hinge'&&level===1||id==='curl'&&level===2
+    const single=['leg','split'].includes(id)||id==='hinge'&&level>=1||id==='curl'&&level===2
     const goal=e.pain?'Ejercicio interrumpido':!id?rows.length+' series de repeticiones':rows.length+' series de '+target+(timed(id)?' segundos':' repeticiones')+(single?' por pierna':'')
     const entries=history(getData(),id,draft.date,e.name)
     const last=entries.findLast(x=>!x.soft&&x.level===level)
     const explain=!e.step&&!e.pain&&(entries.length||e.reason?.includes('dolor')||e.reason?.includes('menos series'))
     const reason=explain?e.reason:''
-    show(false,index,items.length,id,displayName(e),goal,[e.warning,how[id],reason].filter(Boolean).join(' ').trim())
+    show(false,index,items.length,id,displayName(e),goal,[e.warning,levelHow[id]?.[level]??how[id],reason].filter(Boolean).join(' ').trim())
     function intensity(){
       const locked=!id||!!e.pain||!rows.some(r=>!r.ok)
       $('easier').hidden=locked||e.step===-2
