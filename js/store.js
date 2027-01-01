@@ -1,4 +1,5 @@
-const empty=()=>({version:1,protectedHevy:[],workouts:[],runs:[],nights:[],profile:{},tests:{},settings:{weeks:5}})
+import {estimate} from './body.js'
+const empty=()=>({version:1,protectedHevy:[],workouts:[],runs:[],nights:[],measures:[],profile:{},tests:{},settings:{weeks:5,goal:'auto'}})
 const number=Number.isFinite
 const between=(a,b)=>n=>number(n)&&n>=a&&n<=b
 const optional=f=>v=>v===null||f(v)
@@ -16,6 +17,7 @@ const choice=(...values)=>absent(v=>values.includes(v))
 const exercise=shape({name:string,sets:array(set),target:absent(between(0,86400)),soft:absent(v=>typeof v==='boolean'),
   pain:choice('muneca','codo','hombro','espalda','pierna','otra')})
 const schemas={
+  measures:shape({date,weight:between(30,250),neck:between(20,70),waist:between(40,200)}),
   workouts:shape({id:string,date,title:v=>typeof v==='string',exercises:array(exercise),
     effort:choice('facil','justo','duro'),note:absent(v=>typeof v==='string'&&v.length<=300)}),
   nights:shape({date,hours:between(0,24)}),
@@ -30,13 +32,15 @@ const valid=shape({version:v=>v===1,
   ...Object.fromEntries(Object.entries(schemas).map(([k,f])=>[k,array(f)])),
   profile:shape({age:between(12,100),height:between(120,230),weight:between(30,250)},true),
   tests:v=>partial(v)||complete(v),
-  settings:shape({deloadUntil:absent(date),deloadDismissed:absent(date),weeks:n=>Number.isInteger(n)&&between(4,6)(n)})})
-const key=(k,r)=>k==='nights'?r.date:r.id
+  settings:shape({goal:choice('auto','perder','ganar','ambas'),deloadUntil:absent(date),deloadDismissed:absent(date),weeks:n=>Number.isInteger(n)&&between(4,6)(n)})})
+const key=(k,r)=>k==='nights'||k==='measures'?r.date:r.id
 function check(data){
-  if(data && typeof data==='object' && !Object.hasOwn(data,'protectedHevy')) data={...data,protectedHevy:[]}
+  if(data && typeof data==='object' && !Array.isArray(data)) data={protectedHevy:[],measures:[],...data}
   if(!valid(data) || Object.keys(schemas).some(k=>new Set(data[k].map(r=>key(k,r))).size!==data[k].length))
     throw Error('Datos no válidos. Comprueba el formato, los valores y la versión de la copia.')
-  return data
+  if(data.measures.length&&!data.profile.age) throw Error('Indica tu edad para guardar las medidas.')
+  for(const row of data.measures) estimate(row,data.profile.height)
+  return {...data,settings:{goal:'auto',...data.settings}}
 }
 export function merge(current,patch){
   const next={...current,...patch}
@@ -95,6 +99,13 @@ export async function openStore(factory=globalThis.indexedDB){
   }
   function remove(kind,id){
     return transact(data=>{
+      if(kind==='measures'){
+        if(data.measures.at(-1)?.date!==id) throw Error('Solo puedes borrar la última medida.')
+        const measures=data.measures.slice(0,-1),profile={...data.profile}
+        if(measures.length) profile.weight=measures.at(-1).weight
+        else delete profile.weight
+        return {...data,measures,profile}
+      }
       if(!['runs','nights'].includes(kind)) throw Error('Tipo de registro desconocido.')
       return {...data,[kind]:data[kind].filter(row=>key(kind,row)!==id)}
     })

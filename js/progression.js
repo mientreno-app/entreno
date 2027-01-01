@@ -1,3 +1,4 @@
+import {effectiveGoal} from './body.js'
 import {library,skills,identify,initial} from './plan.js'
 import {day,classify} from './sleep.js'
 // Conserva las importaciones completas en la copia, pero da prioridad al registro local.
@@ -71,7 +72,7 @@ export function recommend(data,id,sets,now=new Date(),rest=recovery(data,now)){
     }else{
       target=Math.min(hi,Math.max(lo,last.min+1))
       reason=last.min>=hi?'Completa todas las series antes de avanzar.':'Intenta sumar una repetición o un segundo a tu serie más corta.'
-      if(!skills[id]&&rest.good&&same.length===3&&new Set(same.map(x=>x.date)).size===3&&
+      if(!skills[id]&&effectiveGoal(data)!=='perder'&&rest.good&&same.length===3&&new Set(same.map(x=>x.date)).size===3&&
         same.every(x=>x.min===last.min&&x.min>=lo&&x.min<hi&&x.values.length===sets&&x.best===last.best)){
         sets++
         reason='Tres sesiones sin mejora y tres noches buenas. Prueba una serie más.'

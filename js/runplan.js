@@ -1,3 +1,4 @@
+import {effectiveGoal} from './body.js'
 import {recovery} from './progression.js'
 import {day} from './sleep.js'
 
@@ -32,6 +33,7 @@ export function runPlan(data,now=new Date()){
   }
 
   // Una sola tirada por semana. Reconstruye su objetivo para saber si se completó.
+  const increase=effectiveGoal(data)==='perder'?0.05:0.1
   const recent=[]
   function goal(date){
     const last=recent.at(-1),week=weekAt(date)
@@ -47,7 +49,7 @@ export function runPlan(data,now=new Date()){
     if(last.pain) return {km:round(last.km*0.7),reason:'Reduce la distancia. Si te duele al correr, para.'}
     if(week%4===0) return {km:round(last.km*0.75),reason:'Esta semana haz una tirada más corta.'}
     if(last.hard||!last.completed) return {km:last.km,reason:'Repite una distancia que ya has hecho.'}
-    return {km:Math.floor((last.km+Math.min(last.km*0.1,last.km<10?1:2))*10+1e-8)/10,
+    return {km:Math.floor((last.km+Math.min(last.km*increase,last.km<10?1:2))*10+1e-8)/10,
       reason:'Si vas cómodo, alarga un poco la salida.'}
   }
   for(const [date,r] of weekly){

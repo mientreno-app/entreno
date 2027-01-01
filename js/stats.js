@@ -1,3 +1,4 @@
+import {estimate} from './body.js'
 import {identify,library,skills} from './plan.js'
 import {sessions} from './progression.js'
 import {day} from './sleep.js'
@@ -25,6 +26,12 @@ export function collect(data){
   }
   charts.set('km',{name:'Kilómetros por semana',unit:'km',points:Array.from(weeks,([date,value])=>({date,value}))})
   charts.set('sleep',{name:'Horas de sueño',unit:'horas',points:data.nights.map(n=>({date:n.date,value:n.hours}))})
+  if(data.measures?.length){
+    for(const [key,name,unit] of [['fat','Grasa estimada','%'],['waist','Cintura','cm'],['weight','Peso','kg']]){
+      const points=data.measures.map(row=>({date:row.date,value:key==='fat'?Math.round(estimate(row,data.profile.height).fat*10)/10:row[key]}))
+      charts.set(key,{name,unit,points})
+    }
+  }
   for(const w of sessions(data)){
     const current=new Map()
     for(const e of w.exercises){

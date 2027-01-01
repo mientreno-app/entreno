@@ -1,3 +1,4 @@
+import {bodySummary,estimate,warning} from './body.js'
 import {calendar,shiftWeek,fullDate,series} from './days.js'
 import {monthCalendar} from './compliance.js'
 import {day,classify,labels} from './sleep.js'
@@ -459,30 +460,62 @@ function progress(now){
   add(details,'summary','Ver resumen del bloque')
   for(const line of summary(data,now).split('\n')) add(details,'p',line)
 }
-const guidance=add($('profile-form'),'p','','muted')
 function render(){
   const now=new Date()
   today(now)
   progress(now)
-  const {age,height,weight}=data.profile
-  guidance.textContent=''
-  if(age&&height&&weight){
-    const base=10*weight+6.25*height-5*age
-    guidance.textContent=age<18?'Consulta tus necesidades de crecimiento con un profesional.':
-      'Pauta orientativa para adultos. Proteína diaria de '+Math.round(weight*1.4)+' a '+Math.round(weight*2)+' g. Mantenimiento estimado de '+Math.round((base-161)*1.5)+' a '+Math.round((base+5)*1.5)+' kcal al día (Mifflin-St Jeor, ambas fórmulas, actividad moderada).'
-  }
+  const box=clear('body-summary'),last=data.measures.at(-1)
+  if(last) add(box,'strong',fullDate(last.date))
+  for(const line of bodySummary(data)) add(box,'p',line)
+  if(last) add(box,'button','Borrar última medida','link danger').onclick=safe(async()=>{
+    if(!confirm('¿Borras la medida del '+fullDate(last.date)+'?')) return
+    data=await store.remove('measures',last.date)
+    fillForms()
+    render()
+    notice('Medida borrada.')
+  })
 }
+function updateGoalField(){
+  const {age,goal}=$('profile-form').elements
+  if(!age||!goal) return
+  goal.disabled=age.value!==''&&Number(age.value)<18
+  if(goal.disabled) goal.value='auto'
+}
+$('profile-form').oninput=updateGoalField
 function fillForms(){
-  for(const input of $('profile-form').querySelectorAll('input')) input.value=data.profile[input.name]??''
+  const values={...data.profile,...data.measures.at(-1),goal:data.settings.goal}
+  for(const input of $('profile-form').querySelectorAll('input,select')) input.value=values[input.name]??''
+  updateGoalField()
 }
+$('measure-now').onclick=$('body-edit').onclick=()=>{
+  tabs.find(tab=>tab.dataset.view==='datos').click()
+  fillForms()
+  $('body-box').open=true
+  $('body-box').scrollIntoView({block:'start'})
+}
+$('measure-later').onclick=safe(()=>{
+  localStorage.setItem('entreno.medirDesde',day(new Date(),7))
+  reminder()
+})
 for(const name of ['profile','run','sleep']){
   const form=$(name+'-form')
   if(name!=='profile') form.elements.date.value=day()
   form.onsubmit=safe(async e=>{
     e.preventDefault()
     const values={}
-    for(const [k,v] of new FormData(form)) if(v!=='') values[k]=k==='date'||k==='feel'?v:Number(v)
-    if(name==='profile') return save({profile:values})
+    for(const [k,v] of new FormData(form)) if(v!=='') values[k]=k==='date'||k==='feel'||k==='goal'?v:Number(v)
+    if(name==='profile'){
+      const {age,height,weight,neck,waist,goal}=values
+      const row={date:day(),weight,neck,waist}
+      const {fat}=estimate(row,height)
+      const minor=age<18
+      await save({profile:{age,height,weight},measures:[row],settings:{...data.settings,goal:minor?'auto':goal}},
+        minor?'Medidas guardadas. Consulta a un profesional para adaptar tu entreno y alimentación a tu crecimiento.':
+        'Medidas guardadas. Consulta el resumen en Progreso.')
+      fillForms()
+      if(!minor&&goal==='perder'&&fat<8) notice(warning,true)
+      return
+    }
     if(name==='run') await save({runs:[{id:crypto.randomUUID(),hr:null,...values}]})
     else{
       if(data.nights.some(n=>n.date===values.date)&&!confirm('¿Sustituir la noche del '+fullDate(values.date)+'?')) return
@@ -500,6 +533,12 @@ function download(name,value){
   setTimeout(()=>URL.revokeObjectURL(a.href),60000)
 }
 function reminder(){
+  const last=data.measures.at(-1)
+  $('measure-card').hidden=!selection.read().isToday||!data.tests.date||data.tests.date>day()||
+    !!(last&&last.date>day(new Date(),-30))||localStorage.getItem('entreno.medirDesde')>day()
+  $('measure-title').textContent=last?'Toca volver a medirte':'Mídete con la cinta'
+  $('measure-text').textContent=last?'Tu última medida es del '+fullDate(last.date)+'. Apunta la de hoy para ver qué ha cambiado.':
+    'Apunta tu peso, cuello y cintura para ver tu evolución en Progreso.'
   const now=Date.now()
   const read=k=>Number(localStorage.getItem('entreno.'+k))||null
   if(!read('inicio')) localStorage.setItem('entreno.inicio',now)
